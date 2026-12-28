@@ -56,6 +56,9 @@ An agent reads text that anyone can write, so nothing it reads or produces is tr
 | Sandbox | Each ticket runs in a new non-root container with a read-only system and no capabilities. The container, its files and its network are deleted afterwards | Docker, GitHub-hosted runners | `scripts/agent/run-sandbox.sh`, `platform/agent-sandbox/` |
 | Outbound traffic | Only HTTPS to the hosts in `allowlist.txt`. Everything else is blocked, also DNS | Docker internal network, a small Node.js proxy | `platform/agent-sandbox/proxy.mjs` |
 | No secrets | The sandbox gets no token at all. A separate job, which never runs agent code, holds a token for this repository only | GitHub Actions job permissions | `agent.yml` |
+| Checks before the pull request | Format, lint, unit tests and build run on the agent's change inside the sandbox, and the scans below run on it too. If one fails, no pull request is opened | Docker, Node.js, Gitleaks, Semgrep, Trivy | `scripts/agent/check-patch.sh`, `platform/agent-sandbox/checks.sh` |
+| Stop button | One button blocks new agent runs and cancels the running ones | GitHub Actions, GitHub REST API | `pause-agents.yml`, `scripts/agent/pause.sh` |
+| Run log | Every agent run and every pause is written to the `agent-log` branch: who, when, which ticket, each stage and the result | Git | `scripts/agent/log.sh`, `scripts/agent/record.mjs` |
 | Pull requests only | The agent's patch is checked and pushed to a new `agent/*` branch, then opened as a pull request | Git, GitHub CLI | `scripts/agent/publish.sh` |
 | Protected files | An `agent/*` branch may change only `src/`, `docs/`, `README.md` and `index.html`, without the API contract, generated types and settings files inside them. For anything else the required check `Agent path guard` fails. It points out changed existing tests, so that a person reviews them. It runs from `main`, so a branch cannot change it | GitHub Actions, GitHub REST API | `agent-guard.yml`, `scripts/agent/check-paths.mjs` |
 | Code owners | A person must approve every change to protected files and to tests | GitHub CODEOWNERS | `.github/CODEOWNERS` |
@@ -67,6 +70,20 @@ An agent reads text that anyone can write, so nothing it reads or produces is tr
 
 The agent is a **placeholder** that writes one small file. No AI service is connected. To try the
 sandbox on your computer, start Docker and run `bash scripts/agent/test-sandbox.sh`.
+
+### Stop all agents
+
+Open **Actions → Pause agents → Run workflow**, choose **pause** and give a reason. New runs are blocked
+first, then running ones are cancelled, usually within a minute. Choose **resume** to allow agents
+again. An `agent` label added during a pause is not picked up later: remove it and add it again.
+Pull requests that agents already opened stay open.
+
+### See what agents did
+
+The `agent-log` branch has one file per run in `runs/`, and one per pause or resume in `controls/`.
+A record holds fingerprints (SHA-256) of the ticket and the patch, not their text. The branch appears
+after the first record. Someone with write access could still change it, so protect it as described
+below.
 
 ### Scans on every pull request
 
@@ -100,12 +117,12 @@ private repository need GitHub Pro.
    - Require a pull request: 1 approval, **Require review from Code Owners**, dismiss stale
      approvals, and require approval of the most recent push.
    - Require status checks: `App checks`, `Delivery checks`, `Sandbox checks`,
-     `Security scans` and `Agent path guard`, each with **GitHub Actions** as the source. Require branches to be up to
-     date, or use the merge queue.
+     `Security scans` and `Agent path guard`, each with **GitHub Actions** as the source. Require
+     branches to be up to date, or use the merge queue.
    - Bypass list: empty if you have a second reviewer. You cannot approve your own pull request, so
      if you work alone, add **Repository admin** with **For pull requests only**.
-4. **A second ruleset**, target `gitops`: restrict deletions and block force pushes. Do not require
-   a pull request there, because the release writes to it.
+4. **A second ruleset**, targets `gitops` and `agent-log`: restrict deletions and block force pushes.
+   Do not require a pull request there, because workflows write to them.
 
 CI on a pull request from an agent waits until you press **Approve workflows to run**. That is a
 GitHub rule for pull requests opened with the workflow token. Read the change first.
@@ -247,7 +264,7 @@ git revert <commit> && git push
 | --- | --- | --- | --- |
 | 1 | Auto-deployment | The pipeline in this repository | Built |
 | 2 | Security by design | Hidden text removed from tickets, agent sandbox with an egress allowlist, signature checks in the cluster, a feature flag, runtime threat detection | Built, with a placeholder agent |
-| 3 | Quality and security gates | Semgrep, Gitleaks and Trivy on pull requests. Still to come: the same scans in the agent sandbox, CodeRabbit, SonarQube, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Started |
-| 4 | Reference architecture | Temporal workflows, OPA policy, event bus, audit log, Vault, OpenTelemetry, ClickHouse | Not built |
+| 3 | Quality and security gates | Semgrep, Gitleaks and Trivy on pull requests. The same scans, lint and tests before an agent's pull request. Still to come: CodeRabbit, SonarQube, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Started |
+| 4 | Reference architecture | A stop button and a run log for agents. Still to come: Temporal workflows, OPA policy, event bus, Vault, OpenTelemetry, ClickHouse | Started |
 | 5 | The agent team | Ten agents, each with its own instructions, tools and permissions | Not built |
 | 6 | Control tower | Dashboard for tickets in flight, gate results, delivery metrics, cost and control actions | Not built |

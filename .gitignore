@@ -5,3 +5,4 @@ dist
 .env.*
 /out
 .scan-test.*
+.agent-check.*

@@ -2,6 +2,7 @@ name: Agent
 # Starts agent work when someone with write, maintain or admin permission labels an issue "agent".
 # Issue text is untrusted. It is read from the event file, cleaned, and passed on as a file.
 # Never use it in an expression or a shell command.
+# To stop all agents, run the workflow "Pause agents".
 on:
   issues:
     types: [labeled]
@@ -18,6 +19,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      sha256: ${{ steps.ticket.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -28,7 +31,10 @@ jobs:
         run: bash scripts/agent/check-labeler.sh "$LABELER"
       - name: Remove hidden text
         # The event holds the text as it was when the label was added. Later edits are not read.
-        run: node scripts/agent/sanitize.mjs "$GITHUB_EVENT_PATH" ticket.json
+        id: ticket
+        run: |
+          node scripts/agent/sanitize.mjs "$GITHUB_EVENT_PATH" ticket.json
+          echo "sha256=$(sha256sum < ticket.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ticket
@@ -42,22 +48,41 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read # to read the code. The sandbox itself gets no token at all
+    outputs:
+      sha256: ${{ steps.work.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: ticket, path: "${{ runner.temp }}/ticket" }
-      - run: bash scripts/agent/run-sandbox.sh "$RUNNER_TEMP/ticket/ticket.json" "$RUNNER_TEMP/agent.patch"
+      - id: work
+        run: |
+          bash scripts/agent/run-sandbox.sh "$RUNNER_TEMP/ticket/ticket.json" "$RUNNER_TEMP/agent.patch"
+          echo "sha256=$(sha256sum < "$RUNNER_TEMP/agent.patch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: patch
           path: ${{ runner.temp }}/agent.patch
           retention-days: 7
 
-  publish:
-    name: 3. Open a pull request
-    # A separate job, so the token that can write is never on the machine that ran the agent.
+  check:
+    name: 3. Check the change
     needs: work
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: patch, path: "${{ runner.temp }}/patch" }
+      - run: bash scripts/agent/check-patch.sh "$RUNNER_TEMP/patch/agent.patch"
+
+  publish:
+    name: 4. Open a pull request
+    # A separate job, so the token that can write is never on the machine that ran the agent.
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -76,7 +101,7 @@ jobs:
         run: bash scripts/agent/publish.sh "$ISSUE" "$RUNNER_TEMP/patch/agent.patch"
 
   guard:
-    name: 4. Judge the changed paths
+    name: 5. Judge the changed paths
     needs: publish
     uses: ./.github/workflows/agent-guard.yml
     permissions:
@@ -85,3 +110,22 @@ jobs:
       statuses: write
     with:
       pr: ${{ needs.publish.outputs.pr }}
+
+  record:
+    name: 6. Record the run
+    # Also after a failure or a cancellation. Never runs agent code.
+    needs: [ticket, work, check, publish, guard]
+    if: always() && github.event.label.name == 'agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # add to the agent-log branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+          ISSUE: ${{ github.event.issue.number }}
+          STARTED_BY: ${{ github.triggering_actor }}
+        run: |
+          node scripts/agent/record.mjs > "$RUNNER_TEMP/record.json"
+          bash scripts/agent/log.sh "runs/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json" < "$RUNNER_TEMP/record.json"
