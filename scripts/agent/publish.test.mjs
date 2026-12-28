@@ -71,6 +71,8 @@ test('an ordinary change becomes an agent/* branch and leaves main alone', () =>
 const refused = {
   'a change to a protected folder': ({ write }) => write('.github/workflows/ci.yml', 'x\n'),
   'a new file in a protected folder': ({ write }) => write('deploy/new.yaml', 'x\n'),
+  'a change to the test command': ({ write }) => write('package.json', '{}\n'),
+  'lint settings next to the code': ({ write }) => write('src/.eslintrc.json', '{}\n'),
   'a file moved out of a protected folder': ({ repo }) =>
     git(repo, 'mv', '.github/workflows/ci.yml', 'src/ci.yml'),
   'a symbolic link': ({ repo }) => symlinkSync('/etc/passwd', join(repo, 'src/link')),
@@ -85,17 +87,50 @@ test('refuses an issue number that is not a number', () => {
   assert.ok(!publish(({ write }) => write('src/app.ts', 'two\n'), '7; id').ok);
 });
 
-test('knows the protected folders', () => {
-  const inside = [
+test('agents may change the app and its documents', () => {
+  const allowed = [
+    'src/pages/New.tsx',
+    'src/lib/premium.test.ts',
+    'src/deploy/a.ts',
+    'src/config.ts',
+    'docs/agent/ticket-7.md',
+    'README.md',
+    'index.html',
+  ];
+  assert.deepEqual(protectedPaths(allowed), []);
+});
+
+test('everything that judges or builds the work is protected', () => {
+  const paths = [
     '.github/CODEOWNERS',
     'deploy/a',
     'platform/b/c',
     'scripts/x.sh',
     'Scripts/x.sh',
     'deploy',
+    'package.json',
+    'package-lock.json',
+    'yarn.lock',
+    '.npmrc',
+    '.eslintrc.cjs',
+    'eslint.config.js',
+    'tsconfig.app.json',
+    'vite.config.ts',
+    'Dockerfile',
+    'docker/nginx.conf',
+    'tests/load.js',
+    'a-new-tool.toml',
+    // inside the allowed folders
+    'src/.eslintrc.json',
+    'src/lib/.prettierrc',
+    'src/package.json',
+    'src/tsconfig.json',
+    'src/vite.config.ts',
+    'src/node_modules/x/index.js',
+    'src/api/generated/types.ts',
+    'docs/architecture/openapi-phase1.yaml',
+    'docs/Architecture/x',
+    'SRC/x.ts',
   ];
-  assert.deepEqual(
-    protectedPaths([...inside, 'src/deploy/a', 'deployment.md', 'README.md']),
-    inside,
-  );
+  assert.deepEqual(protectedPaths(paths), paths);
 });

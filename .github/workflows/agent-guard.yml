@@ -1,7 +1,8 @@
 name: Agent guard
-# Required check "Agent path guard": an agent/* branch may not change .github, deploy, platform or
-# scripts. "pull_request_target" and the call from agent.yml both use this file and the script from
-# main, so a branch cannot change the check that judges it. Never check out the pull request here.
+# Required check "Agent path guard": an agent/* branch may change only the app and its documents,
+# see scripts/agent/check-paths.mjs. "pull_request_target" and the call from agent.yml both use this
+# file and the script from main, so a branch cannot change the check that judges it. Never check out
+# the pull request here.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, edited]
