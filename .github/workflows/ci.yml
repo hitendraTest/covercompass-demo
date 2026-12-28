@@ -41,4 +41,4 @@ jobs:
             bash scripts/render.sh "$overlay" "example.com/web@sha256:$(printf '0%.0s' {1..64})" test CCG-1 > /dev/null
           done
       - name: Scripts have no errors
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh scripts/agent/*.sh

@@ -1,0 +1,36 @@
+name: Agent
+# Starts agent work when someone with write, maintain or admin permission labels an issue "agent".
+# Issue text is untrusted. It is read from the event file, cleaned, and passed on as a file.
+# Never use it in an expression or a shell command.
+on:
+  issues:
+    types: [labeled]
+permissions: {}
+concurrency:
+  group: agent-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  ticket:
+    name: 1. Check the person, clean the text
+    if: github.event.label.name == 'agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The person who added the label has write permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELER: ${{ github.event.sender.login }}
+        run: bash scripts/agent/check-labeler.sh "$LABELER"
+      - name: Remove hidden text
+        # The event holds the text as it was when the label was added. Later edits are not read.
+        run: node scripts/agent/sanitize.mjs "$GITHUB_EVENT_PATH" ticket.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ticket
+          path: ticket.json
+          retention-days: 7

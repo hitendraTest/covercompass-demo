@@ -44,6 +44,16 @@ and types generated from an OpenAPI file, at the version ranges in the Cover Com
 `package.json`. nginx serves it. Tests use the runner built into Node, so nothing was added to
 the stack. nginx also answers `POST /api/quotes` as a stand-in for the backend.
 
+## Security by design: agents are untrusted workers
+
+An agent reads text that anyone can write, so nothing it reads or produces is trusted.
+
+| Control | What it does | Technology and service | Where |
+| --- | --- | --- | --- |
+| Who can start an agent | Work starts only when a person with write, maintain or admin permission adds the label `agent` to an issue | GitHub Actions, GitHub REST API | `agent.yml`, `scripts/agent/check-labeler.sh` |
+| Hidden text | HTML comments, zero-width, bidirectional and other invisible characters are removed before an agent reads the text | Node.js | `scripts/agent/sanitize.mjs` |
+| Text is data | Issue text travels as a file. It is never placed in a workflow expression or a shell command | GitHub Actions artifacts | `agent.yml` |
+
 ## Run it on your computer
 
 The app needs Node 22.18 or newer:
