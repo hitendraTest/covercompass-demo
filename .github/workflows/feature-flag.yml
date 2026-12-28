@@ -1,0 +1,22 @@
+name: Feature flag
+# Switches quote submission on or off through the gitops branch. No image is built.
+on:
+  workflow_dispatch:
+    inputs:
+      environment: { type: choice, options: [staging, production], required: true }
+      quotes: { type: choice, options: ["on", "off"], required: true }
+permissions: {}
+jobs:
+  set:
+    name: Set the flag
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # commit to the gitops branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          TARGET: ${{ inputs.environment }}
+          QUOTES: ${{ inputs.quotes }}
+        run: bash scripts/set-flag.sh "$TARGET" "$QUOTES"

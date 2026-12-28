@@ -1,0 +1,41 @@
+# Settings for the official Falco chart. scripts/render-falco.sh turns them into falco.yaml.
+driver:
+  kind: modern_ebpf # built into Falco, so nothing is compiled or loaded on the node
+  modernEbpf:
+    leastPrivileged: true
+collectors:
+  containerEngine:
+    engines:
+      docker: { enabled: false }
+      podman: { enabled: false }
+      lxc: { enabled: false }
+      libvirt_lxc: { enabled: false }
+      bpm: { enabled: false }
+falcoctl:
+  artifact:
+    follow: { enabled: false } # rules change through git only
+  config:
+    artifact:
+      install: { refs: [] }
+tolerations:
+  - operator: Exists
+falco:
+  json_output: true
+  rules_files: [/etc/falco/rules.d]
+customRules:
+  covercompass.yaml: |-
+    # The app container starts nginx directly and never needs a shell, so any shell is suspicious.
+    - rule: Shell started in the app container
+      desc: Someone or something opened a shell inside a Cover Compass pod.
+      condition: >
+        evt.type in (execve, execveat)
+        and container.id != host
+        and k8s.ns.name in (covercompass-staging, covercompass-production)
+        and k8s.pod.label[app] = covercompass
+        and proc.name in (sh, ash, bash, dash, ksh, zsh, busybox)
+      output: >
+        Shell started in the app container
+        (command=%proc.cmdline parent=%proc.pname user=%user.uid
+        namespace=%k8s.ns.name pod=%k8s.pod.name image=%container.image.repository)
+      priority: CRITICAL
+      tags: [container, shell]

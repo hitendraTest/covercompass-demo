@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Compass } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { createQuote } from '@/api/quotes';
 import { Button } from '@/components/Button';
 import { ReleaseBadge } from '@/components/ReleaseBadge';
+import { DEFAULT_FLAGS, fetchFlags } from '@/lib/flags';
 import { estimatePremium } from '@/lib/premium';
 
 const schema = z.object({
@@ -30,6 +31,11 @@ export function NewQuotePage() {
     defaultValues: { clientName: '', coverType: 'property', sumInsured: 250000 },
   });
   const quote = useMutation({ mutationFn: createQuote });
+  const { data: flags = DEFAULT_FLAGS } = useQuery({
+    queryKey: ['flags'],
+    queryFn: fetchFlags,
+    refetchInterval: 30_000,
+  });
   const premium = estimatePremium(watch('coverType'), watch('sumInsured'));
 
   return (
@@ -77,10 +83,13 @@ export function NewQuotePage() {
           <p className="text-sm text-slate-600">
             Indicative yearly premium: <strong>{premium.toLocaleString('en')}</strong>
           </p>
-          <Button type="submit" disabled={quote.isPending}>
+          <Button type="submit" disabled={quote.isPending || !flags.quoteSubmission}>
             Request quote
           </Button>
           <div role="status" className="text-sm">
+            {!flags.quoteSubmission && (
+              <p className="text-amber-800">New quotes are paused. Please try again later.</p>
+            )}
             {quote.isSuccess && (
               <span className="text-teal-800">Quote {quote.data.reference} received.</span>
             )}

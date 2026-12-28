@@ -3,8 +3,8 @@
 A small broker quote app on the Cover Compass Go stack, with a pipeline that builds one image,
 releases it in small steps and rolls back by itself when a release is bad.
 
-This is **step 1 of 6** (the "Auto-deployment" screenshot). Steps 2 to 6 are listed under
-[Roadmap](#roadmap) and are not built yet.
+Steps 1 ("Auto-deployment") and 2 ("Security by design") of 6 are built. Steps 3 to 6 are listed
+under [Roadmap](#roadmap) and are not built yet.
 
 ## How a change reaches production
 
@@ -61,6 +61,9 @@ An agent reads text that anyone can write, so nothing it reads or produces is tr
 | Code owners | A person must approve every change to those folders | GitHub CODEOWNERS | `.github/CODEOWNERS` |
 | Pinned actions, least permissions | CI fails when an action is not pinned to a full commit SHA or a job does not state its permissions | Node.js | `scripts/check-workflows.mjs` |
 | No static keys | Images are signed with a short-lived identity. No cloud key exists in this repository | GitHub OIDC, Sigstore | `release.yml` |
+| Signed images only | The cluster admits our image only when `release.yml` on `main` signed it and attached its SLSA provenance. A second policy keeps every other image out of the app namespaces | Kyverno 1.20, Cosign (Sigstore) | `platform/kyverno-production/` |
+| Feature flag | Quote submission can be switched off without a new image or a restart. The form is disabled and nginx refuses the request | Kubernetes ConfigMap, nginx, Argo CD | `scripts/set-flag.sh`, `feature-flag.yml` |
+| Shell alert | Falco reports any shell inside the app container | Falco 0.45 (eBPF) | `platform/falco/` |
 
 The agent is a **placeholder** that writes one small file. No AI service is connected. To try the
 sandbox on your computer, start Docker and run `bash scripts/agent/test-sandbox.sh`.
@@ -70,7 +73,7 @@ sandbox on your computer, start Docker and run `bash scripts/agent/test-sandbox.
 The checks run by themselves, but only these settings make them block a merge. Rulesets on a
 private repository need GitHub Pro.
 
-1. **Settings → General → Features → Issues**: create the label `agent`.
+1. **Issues → Labels → New label**: create the label `agent`.
 2. **Settings → Actions → General**
    - Workflow permissions: **Read repository contents**, and turn on **Allow GitHub Actions to
      create and approve pull requests**. Agents need it to open one.
@@ -92,6 +95,24 @@ GitHub rule for pull requests opened with the workflow token. Read the change fi
 
 If you make the repository public, GitHub blocks `pull_request_target` by default. Allow it for
 `agent-guard.yml` with an Actions event policy, or the required check never reports.
+
+### Prove the runtime controls
+
+```bash
+bash scripts/cluster-up.sh        # once
+bash scripts/security-demo.sh     # flag off and on, shell alert, unsigned image refused
+```
+
+Your images are built locally and are not signed, so the two Kyverno policies are not part of the
+local canary demo. The script adds them, tests them and removes them. To prove the real signature,
+open **Actions → Security proof → Run workflow**: it uses the image that staging runs.
+
+### Switch off quote submission
+
+Open **Actions → Feature flag → Run workflow**, or run `bash scripts/set-flag.sh production off`.
+It commits `production/flags.yaml` to the `gitops` branch and Argo CD applies it. Pods pick it up
+within about two minutes. Do not switch it during a canary: the "quotes accepted" check then has
+nothing to compare and can pause or roll back the release.
 
 ## Run it on your computer
 
@@ -149,8 +170,10 @@ same guarantee, but you update and merge pull requests one at a time.
 | You provide | Then do this |
 | --- | --- |
 | Kubernetes cluster | Install Argo CD. Apply `platform/argo-rollouts`, `platform/traefik` and `platform/prometheus` with `kubectl apply --server-side -k` (use `-f platform/prometheus/prometheus.yaml` for Prometheus). Leave out what the cluster already has |
-| Repository access for Argo CD | Set your repository in `platform/argocd/applications.yaml`, connect it in Argo CD if it is private, then apply the file |
+| Repository access for Argo CD | Check the repository address in `platform/argocd/applications.yaml`, connect it in Argo CD if it is private, then apply the file |
 | GHCR pull access (private image) | Create a secret named `ghcr-pull` in both namespaces, using a token with `read:packages` |
+| Signature checks | Run `kubectl apply --server-side -k platform/kyverno`, wait until it is ready, create the secret `ghcr-pull` in the `kyverno` namespace too, then `kubectl apply -k platform/kyverno-production`. If the GHCR package is public, remove `credentials` from `signed-image.yaml` instead |
+| Shell alerts | Run `kubectl apply --server-side -f platform/falco/falco.yaml`. Alerts are written to the Falco log as JSON: connect that log to the place where your team gets alerts |
 | Two host names | Replace `covercompass.example` and `staging.covercompass.example` in `deploy/overlays`. Add TLS in Traefik |
 | Existing Prometheus | Copy the two scrape jobs and change the `prometheus` address in `deploy/base/analysis.yaml` |
 | Slack incoming webhook | Add it to the secret below as `slack-webhook-url` |
@@ -195,8 +218,8 @@ git revert <commit> && git push
 - **No database check.** The slide lists migration checks in staging. This is a frontend with no
   database, so an API contract check runs there. `scripts/staging-check.sh` marks where a
   migration check belongs when a service with a database joins.
-- **The cluster does not check signatures yet.** The pipeline does, before each GitOps commit.
-  Enforcing it in the cluster belongs to the security step.
+- **Signatures are checked twice:** by the pipeline before each GitOps commit, and by Kyverno when a
+  pod starts. If you rename the repository, change the identity in both places.
 - **Actions are pinned to a commit**, and Dependabot proposes updates every week.
 - **One visitor stays on one version** during a canary, through a cookie. The 5 % is therefore 5 %
   of new visitors.
@@ -206,7 +229,7 @@ git revert <commit> && git push
 | Step | Screenshot | Adds | Status |
 | --- | --- | --- | --- |
 | 1 | Auto-deployment | The pipeline in this repository | Built |
-| 2 | Security by design | Hidden text removed from tickets, agent sandbox with an egress allowlist, signature checks in the cluster, feature flags, runtime threat detection | Not built |
+| 2 | Security by design | Hidden text removed from tickets, agent sandbox with an egress allowlist, signature checks in the cluster, a feature flag, runtime threat detection | Built, with a placeholder agent |
 | 3 | Quality and security gates | CodeRabbit, SonarQube, Semgrep, Gitleaks, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Not built |
 | 4 | Reference architecture | Temporal workflows, OPA policy, event bus, audit log, Vault, OpenTelemetry, ClickHouse | Not built |
 | 5 | The agent team | Ten agents, each with its own instructions, tools and permissions | Not built |
