@@ -1,5 +1,11 @@
-# A change to these folders needs an approval from the owner.
-/.github/ @hitendraTest
-/deploy/ @hitendraTest
-/platform/ @hitendraTest
-/scripts/ @hitendraTest
+# Everything needs an approval from the owner, except the files an agent may change.
+# Keep this equal to scripts/agent/check-paths.mjs. The last line that matches wins.
+* @hitendraTest
+/src/
+/docs/
+/README.md
+/index.html
+/src/api/generated/ @hitendraTest
+/docs/architecture/ @hitendraTest
+# Tests judge the work, so a person looks at every change to them.
+*.test.* @hitendraTest

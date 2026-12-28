@@ -3,7 +3,7 @@
 // anything from the pull request.
 // Usage: node scripts/agent/guard.mjs <pull request number>   (needs GH_TOKEN, GITHUB_REPOSITORY)
 import { pathToFileURL } from 'node:url';
-import { protectedPaths } from './check-paths.mjs';
+import { isTest, protectedPaths } from './check-paths.mjs';
 
 export const CONTEXT = 'Agent path guard';
 
@@ -24,14 +24,26 @@ export async function judge(number, api) {
 
   const paths = files.flatMap((file) => [file.filename, file.previous_filename ?? []].flat());
   const found = protectedPaths(paths);
-  return found.length
-    ? {
-        sha,
-        state: 'failure',
-        description: `Agents may not change ${found.length} protected file(s)`,
-        found,
-      }
-    : { sha, state: 'success', description: `${files.length} file(s), none protected` };
+  if (found.length)
+    return {
+      sha,
+      state: 'failure',
+      description: `Agents may not change ${found.length} protected file(s)`,
+      found,
+    };
+
+  // A changed, moved or deleted test can hide a fault, so a person has to look. New tests are fine.
+  const tests = files
+    .filter((file) => file.status !== 'added')
+    .map((file) => file.previous_filename ?? file.filename)
+    .filter(isTest);
+  const warning = tests.length ? `. REVIEW: changes ${tests.length} existing test(s)` : '';
+  return {
+    sha,
+    state: 'success',
+    description: `${files.length} file(s), none protected${warning}`,
+    tests,
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -52,8 +64,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${path}`);
     return response.json();
   };
-  const { sha, state, description, found = [] } = await judge(number, api);
+  const { sha, state, description, found = [], tests = [] } = await judge(number, api);
   for (const path of found) console.error(`Protected: ${JSON.stringify(path)}`);
+  for (const path of tests) console.log(`Existing test: ${JSON.stringify(path)}`);
+  if (tests.length) console.log(`::warning::Review ${tests.length} changed existing test(s)`);
   await api(`statuses/${sha}`, { state, description, context: CONTEXT });
   console.log(`${state}: ${description}`);
   if (state !== 'success') process.exitCode = 1;
