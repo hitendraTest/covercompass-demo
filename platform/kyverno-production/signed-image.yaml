@@ -1,0 +1,51 @@
+# Admits our app image only when release.yml on main signed it and attached its SLSA provenance.
+# Keep the identity equal to the one in .github/workflows/gitops.yml.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: covercompass-signed-image
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail # if the check cannot run, nothing is admitted
+  evaluation:
+    background: { enabled: false } # judge new pods only, no reports about running ones
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  matchImageReferences:
+    - glob: ghcr.io/hitendratest/covercompass-demo
+    - glob: ghcr.io/hitendratest/covercompass-demo:*
+    - glob: ghcr.io/hitendratest/covercompass-demo@*
+  validationConfigurations:
+    mutateDigest: false # the pipeline already writes digests
+    verifyDigest: true # a tag is refused
+    required: true
+  credentials:
+    secrets: [ghcr-pull] # in the kyverno namespace. Needed while the GHCR package is private
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/hitendraTest/covercompass-demo/.github/workflows/release.yml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: provenance
+      intoto:
+        type: https://slsa.dev/provenance/v1
+  validations:
+    - message: The image is not signed by the release workflow of this repository
+      expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers).map(image,
+        verifyImageSignatures(image, [attestors.release])).all(e, e > 0)
+    - message: The image has no SLSA provenance from the release workflow of this repository
+      expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers).map(image,
+        verifyAttestationSignatures(image, attestations.provenance, [attestors.release])).all(e, e > 0)

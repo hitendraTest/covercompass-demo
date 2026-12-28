@@ -7,7 +7,7 @@ metadata:
   namespace: argocd
 spec:
   sourceRepos:
-    - https://github.com/hgj12/covercompass-demo.git
+    - https://github.com/hitendraTest/covercompass-demo.git
   destinations:
     - { server: https://kubernetes.default.svc, namespace: covercompass-staging }
     - { server: https://kubernetes.default.svc, namespace: covercompass-production }
@@ -22,7 +22,7 @@ metadata:
 spec:
   project: covercompass
   source:
-    repoURL: https://github.com/hgj12/covercompass-demo.git
+    repoURL: https://github.com/hitendraTest/covercompass-demo.git
     targetRevision: gitops
     path: staging
   destination:
@@ -47,7 +47,7 @@ metadata:
 spec:
   project: covercompass
   source:
-    repoURL: https://github.com/hgj12/covercompass-demo.git
+    repoURL: https://github.com/hitendraTest/covercompass-demo.git
     targetRevision: gitops
     path: production
   destination:

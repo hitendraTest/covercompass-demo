@@ -1,0 +1,44 @@
+name: Security proof
+# Runs scripts/security-demo.sh in a throwaway cluster. On a pull request it uses a local image.
+# Started by hand, it uses the image that staging runs, and so also proves the real signature.
+on:
+  pull_request:
+    paths: [platform/**, deploy/**, docker/**, scripts/**, .github/workflows/security-proof.yml]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: security-proof-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  proof:
+    name: Runtime controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-kind
+      - run: bash scripts/cluster-up.sh
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Prove it with the signed image from staging
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          IMAGE=$(gh api "repos/$GITHUB_REPOSITORY/contents/staging/manifests.yaml?ref=gitops" \
+            -H 'Accept: application/vnd.github.raw' | sed -n 's/^ *image: *\(ghcr[^ ]*@sha256:[0-9a-f]*\)$/\1/p')
+          export IMAGE
+          bash scripts/security-demo.sh
+      - name: Prove it with a local image
+        if: github.event_name == 'pull_request'
+        run: bash scripts/security-demo.sh

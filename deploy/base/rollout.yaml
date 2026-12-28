@@ -37,6 +37,8 @@ spec:
         - name: web
           image: IMAGE_PLACEHOLDER
           imagePullPolicy: IfNotPresent
+          # Skips the image's start script, so a shell never runs here and Falco can report any.
+          command: [nginx, -g, daemon off;]
           ports:
             - name: http
               containerPort: 8080
@@ -57,9 +59,14 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: flags
+              mountPath: /etc/covercompass/flags
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: flags # written by scripts/set-flag.sh. Without it, every feature is on
+          configMap: { name: covercompass-flags, optional: true }
   strategy:
     canary:
       canaryService: covercompass-canary

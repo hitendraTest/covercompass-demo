@@ -1,0 +1,6 @@
+# For a real cluster. Install platform/kyverno first and wait until it is ready.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - signed-image.yaml
+  - only-our-image.yaml

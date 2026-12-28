@@ -5,7 +5,7 @@ updates:
     directories: [/, /.github/actions/*]
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /platform/agent-sandbox]
     schedule: { interval: weekly }
   - package-ecosystem: npm
     directory: /
