@@ -1,0 +1,47 @@
+name: Pause agents
+# The stop button for all agents: blocks new runs and cancels the running ones.
+on:
+  workflow_dispatch:
+    inputs:
+      action: { type: choice, options: [pause, resume], required: true }
+      reason: { type: string, description: Why, required: true }
+permissions: {}
+concurrency:
+  group: pause-agents
+  cancel-in-progress: false
+jobs:
+  switch:
+    name: Pause or resume
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # disable the agent workflow and cancel its runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+        run: bash scripts/agent/pause.sh "$ACTION"
+  record:
+    name: Record it
+    needs: switch
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # add to the agent-log branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          ACTION: ${{ inputs.action }}
+          REASON: ${{ inputs.reason }}
+          RESULT: ${{ needs.switch.result }}
+          BY: ${{ github.triggering_actor }}
+        run: |
+          jq -n --arg run "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{finished: (now | todate), run: $run, action: env.ACTION, by: env.BY,
+              reason: env.REASON[:500], result: env.RESULT}' |
+            bash scripts/agent/log.sh "controls/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
