@@ -121,7 +121,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   annotations:
-    delivery.covercompass/commit: "ffe8730330cdf680964a835108de89c15d035078"
+    delivery.covercompass/commit: "aa41320f77e18816d9cccc85684fa2be14a63256"
     delivery.covercompass/jira-issue: ""
     notifications.argoproj.io/subscribe.on-rollout-aborted.jira: ""
     notifications.argoproj.io/subscribe.on-rollout-aborted.slack: ""
@@ -182,7 +182,7 @@ spec:
   template:
     metadata:
       annotations:
-        delivery.covercompass/commit: "ffe8730330cdf680964a835108de89c15d035078"
+        delivery.covercompass/commit: "aa41320f77e18816d9cccc85684fa2be14a63256"
       labels:
         app: covercompass
     spec:
@@ -191,7 +191,7 @@ spec:
         - nginx
         - -g
         - daemon off;
-        image: ghcr.io/hitendratest/covercompass-demo@sha256:2a23948947aea90a227085ae7120b58bcbd1c1527e87521447c106b1370b35b1
+        image: ghcr.io/hitendratest/covercompass-demo@sha256:0b29342a4396bb84ab1a3002dc8f8345468543c19a70bdf5a5e654a5c1300229
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
