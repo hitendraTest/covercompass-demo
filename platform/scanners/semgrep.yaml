@@ -1,0 +1,24 @@
+# Our own rules, for problems the public Semgrep packs do not report.
+rules:
+  - id: shell-command-from-input
+    # The public rule only knows the import "child_process", not "node:child_process".
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: This runs a shell command built from a value. Use execFile with a list of arguments.
+    patterns:
+      - pattern-either:
+          - pattern: exec($COMMAND, ...)
+          - pattern: execSync($COMMAND, ...)
+          - pattern: $MODULE.execSync($COMMAND, ...)
+      - pattern-not: exec("...", ...)
+      - pattern-not: execSync("...", ...)
+      - pattern-not: $MODULE.execSync("...", ...)
+  - id: raw-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Raw HTML can run a script in the visitor's browser. Let React render the text.
+    pattern-either:
+      - pattern: <$TAG ... dangerouslySetInnerHTML={...} ... />
+      - pattern: "({ dangerouslySetInnerHTML: $HTML })"
+      - pattern: $ELEMENT.innerHTML = $HTML
+      - pattern: $ELEMENT.outerHTML = $HTML

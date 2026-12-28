@@ -57,3 +57,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: bash scripts/agent/test-sandbox.sh
+  scans:
+    name: Security scans
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 } # secrets are searched in all commits
+      - name: Secrets, code, dependencies and configuration
+        run: bash scripts/scan.sh
+      - name: The scanners catch planted problems
+        run: bash scripts/test-scan.sh

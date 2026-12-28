@@ -1,0 +1,42 @@
+# Accepted findings. Only a code owner can approve a change here, and agents cannot edit this file.
+# Every entry needs a reason. After "expired_at" the finding fails the check again.
+vulnerabilities:
+  - id: CVE-2026-140097
+    expired_at: 2027-01-31
+    statement: Vite development server only. Production serves built files with nginx. Do not run "npm run dev -- --host". Fixed in Vite 6.4.6, a major upgrade.
+  - id: CVE-2026-112942
+    expired_at: 2027-01-31
+    statement: Vite development server on Windows only. Fixed in Vite 6.4.4, a major upgrade.
+  - id: CVE-2026-139998
+    expired_at: 2027-01-31
+    statement: Slow matching of very long addresses. Routing runs only in the visitor's own browser, never on a server. Fixed in React Router 7.18.3, a major upgrade.
+misconfigurations:
+  - id: KSV-0109
+    paths: [platform/argo-rollouts/notifications.yaml]
+    statement: False positive. The values are names of keys in a Secret, not secrets.
+  - id: KSV-0109
+    paths: [platform/falco/falco.yaml]
+    statement: False positive. The ConfigMap holds detection rules.
+  - id: KSV-0014
+    paths: [platform/falco/falco.yaml]
+    statement: Rendered from the official Falco chart.
+  - id: KSV-0118
+    paths: [platform/falco/falco.yaml]
+    statement: Rendered from the official Falco chart. Falco needs root to watch the kernel.
+  - id: KSV-0121
+    paths: [platform/falco/falco.yaml]
+    statement: Falco reads these host folders to recognise processes.
+  - id: KSV-0014
+    paths: &demo
+      - platform/outbox/outbox.yaml
+      - platform/prometheus/prometheus.yaml
+      - platform/traefik/traefik.yaml
+    expired_at: 2027-03-31
+    statement: Small stand-ins for the demo cluster. Harden them before using them in a real one.
+  - id: KSV-0118
+    paths: *demo
+    expired_at: 2027-03-31
+    statement: Small stand-ins for the demo cluster. Harden them before using them in a real one.
+  - id: DS-0002
+    paths: [platform/scanners/Dockerfile]
+    statement: Never built or run. It only lists the scanner versions.

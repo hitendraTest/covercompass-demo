@@ -1,0 +1,2 @@
+# Empty on purpose. Without this file Semgrep skips folders named "test" or "tests" everywhere, and
+# code could hide there.

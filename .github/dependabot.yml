@@ -1,14 +1,18 @@
 # Keeps the pinned versions fresh. Without this, pinning means missing security fixes.
+# The cooldown skips releases younger than a week, because a hijacked one is usually found by then.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/*]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
   - package-ecosystem: docker
-    directories: [/, /platform/agent-sandbox]
+    directories: [/, /platform/agent-sandbox, /platform/scanners]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     groups:
       minor-and-patch: { update-types: [minor, patch] }
