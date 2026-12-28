@@ -121,7 +121,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   annotations:
-    delivery.covercompass/commit: "cb67d22929102144296bd0d598c06804df004b12"
+    delivery.covercompass/commit: "719eed397bf462efbf994eb482cfeabf4d6d6839"
     delivery.covercompass/jira-issue: ""
     notifications.argoproj.io/subscribe.on-rollout-aborted.jira: ""
     notifications.argoproj.io/subscribe.on-rollout-aborted.slack: ""
@@ -182,12 +182,16 @@ spec:
   template:
     metadata:
       annotations:
-        delivery.covercompass/commit: "cb67d22929102144296bd0d598c06804df004b12"
+        delivery.covercompass/commit: "719eed397bf462efbf994eb482cfeabf4d6d6839"
       labels:
         app: covercompass
     spec:
       containers:
-      - image: ghcr.io/hitendratest/covercompass-demo@sha256:5857f9a89f4d92e44efb1dfc3bbfa1d579484058123b45e90972deceb53d48f4
+      - command:
+        - nginx
+        - -g
+        - daemon off;
+        image: ghcr.io/hitendratest/covercompass-demo@sha256:d65682652c3120a5a7db9d58465a9c7c48e615f817e402a9db2cd29012dc7b6d
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
@@ -219,6 +223,9 @@ spec:
         volumeMounts:
         - mountPath: /tmp
           name: tmp
+        - mountPath: /etc/covercompass/flags
+          name: flags
+          readOnly: true
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -227,6 +234,10 @@ spec:
       volumes:
       - emptyDir: {}
         name: tmp
+      - configMap:
+          name: covercompass-flags
+          optional: true
+        name: flags
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
