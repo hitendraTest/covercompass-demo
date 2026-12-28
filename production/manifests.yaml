@@ -1,0 +1,262 @@
+apiVersion: v1
+automountServiceAccountToken: false
+imagePullSecrets:
+- name: ghcr-pull
+kind: ServiceAccount
+metadata:
+  name: covercompass
+  namespace: covercompass-production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: covercompass-canary
+  namespace: covercompass-production
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: covercompass
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: covercompass-stable
+  namespace: covercompass-production
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: covercompass
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: covercompass-canary
+  namespace: covercompass-production
+spec:
+  args:
+  - name: namespace
+  - name: canary-hash
+  - name: prometheus
+    value: http://prometheus.monitoring.svc.cluster.local:9090
+  - name: window
+    value: 2m
+  - name: cpu-window
+    value: 2m
+  - name: warm-up
+    value: 150s
+  - name: interval
+    value: 1m
+  - name: max-p95-seconds
+    value: "0.5"
+  - name: cpu-limit-cores
+    value: "0.2"
+  metrics:
+  - count: 3
+    failureCondition: len(result) > 0 && result[0] >= 0.01
+    failureLimit: 0
+    initialDelay: '{{args.warm-up}}'
+    interval: '{{args.interval}}'
+    name: error-rate
+    provider:
+      prometheus:
+        address: '{{args.prometheus}}'
+        query: |
+          (sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*",code=~"5.."}[{{args.window}}])) or vector(0))
+          /
+          sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*"}[{{args.window}}]))
+    successCondition: len(result) > 0 && result[0] < 0.01
+  - count: 3
+    failureCondition: len(result) > 0 && result[0] > {{args.max-p95-seconds}}
+    failureLimit: 0
+    initialDelay: '{{args.warm-up}}'
+    interval: '{{args.interval}}'
+    name: p95-latency
+    provider:
+      prometheus:
+        address: '{{args.prometheus}}'
+        query: |
+          histogram_quantile(0.95, sum by (le) (
+            rate(traefik_service_request_duration_seconds_bucket{service=~"{{args.namespace}}-covercompass-canary-.*"}[{{args.window}}])
+          ))
+    successCondition: len(result) > 0 && result[0] <= {{args.max-p95-seconds}}
+  - count: 3
+    failureCondition: len(result) > 0 && result[0] >= 0.8
+    failureLimit: 0
+    initialDelay: '{{args.warm-up}}'
+    interval: '{{args.interval}}'
+    name: cpu-saturation
+    provider:
+      prometheus:
+        address: '{{args.prometheus}}'
+        query: |
+          max(rate(container_cpu_usage_seconds_total{namespace="{{args.namespace}}",pod=~"covercompass-{{args.canary-hash}}-.*",container="web"}[{{args.cpu-window}}]))
+          / {{args.cpu-limit-cores}}
+    successCondition: len(result) > 0 && result[0] < 0.8
+  - count: 3
+    failureCondition: len(result) > 0 && (result[0] < 0.7 || result[0] > 1.3)
+    failureLimit: 0
+    initialDelay: '{{args.warm-up}}'
+    interval: '{{args.interval}}'
+    name: quotes-accepted
+    provider:
+      prometheus:
+        address: '{{args.prometheus}}'
+        query: |
+          (
+            (sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*",method="POST",code=~"2.."}[{{args.window}}])) or vector(0))
+            / sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*"}[{{args.window}}]))
+          ) / (
+            sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-stable-.*",method="POST",code=~"2.."}[{{args.window}}]))
+            / sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-stable-.*"}[{{args.window}}]))
+          )
+    successCondition: len(result) > 0 && result[0] >= 0.7 && result[0] <= 1.3
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  annotations:
+    delivery.covercompass/commit: "cb67d22929102144296bd0d598c06804df004b12"
+    delivery.covercompass/jira-issue: ""
+    notifications.argoproj.io/subscribe.on-rollout-aborted.jira: ""
+    notifications.argoproj.io/subscribe.on-rollout-aborted.slack: ""
+  name: covercompass
+  namespace: covercompass-production
+spec:
+  progressDeadlineAbort: true
+  progressDeadlineSeconds: 180
+  replicas: 4
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: covercompass
+  strategy:
+    canary:
+      canaryService: covercompass-canary
+      stableService: covercompass-stable
+      steps:
+      - setWeight: 5
+      - analysis:
+          args:
+          - name: namespace
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          templates:
+          - templateName: covercompass-canary
+      - setWeight: 25
+      - analysis:
+          args:
+          - name: namespace
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          templates:
+          - templateName: covercompass-canary
+      - setWeight: 50
+      - analysis:
+          args:
+          - name: namespace
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          templates:
+          - templateName: covercompass-canary
+      trafficRouting:
+        traefik:
+          weightedTraefikServiceName: covercompass
+  template:
+    metadata:
+      annotations:
+        delivery.covercompass/commit: "cb67d22929102144296bd0d598c06804df004b12"
+      labels:
+        app: covercompass
+    spec:
+      containers:
+      - image: ghcr.io/hitendratest/covercompass-demo@sha256:5857f9a89f4d92e44efb1dfc3bbfa1d579484058123b45e90972deceb53d48f4
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+        name: web
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 3
+        resources:
+          limits:
+            cpu: 200m
+            memory: 64Mi
+          requests:
+            cpu: 50m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: covercompass
+      volumes:
+      - emptyDir: {}
+        name: tmp
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: covercompass
+  namespace: covercompass-production
+spec:
+  entryPoints:
+  - web
+  routes:
+  - kind: Rule
+    match: Host(`covercompass.example`)
+    services:
+    - kind: TraefikService
+      name: covercompass
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: covercompass
+  namespace: covercompass-production
+spec:
+  weighted:
+    services:
+    - name: covercompass-stable
+      port: 80
+    - name: covercompass-canary
+      port: 80
+    sticky:
+      cookie:
+        httpOnly: true
+        name: cc_release
+        sameSite: lax
