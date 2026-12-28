@@ -1,0 +1,38 @@
+name: Agent guard
+# Required check "Agent path guard": an agent/* branch may not change .github, deploy, platform or
+# scripts. "pull_request_target" and the call from agent.yml both use this file and the script from
+# main, so a branch cannot change the check that judges it. Never check out the pull request here.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+  # Pull requests opened with the workflow token do not start pull_request_target, so agent.yml
+  # calls this directly.
+  workflow_call:
+    inputs:
+      pr: { required: true, type: string }
+  merge_group:
+permissions: {}
+jobs:
+  guard:
+    name: Judge the changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write # post the result on the pull request
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'merge_group'
+        with: { persist-credentials: false }
+      - if: github.event_name != 'merge_group'
+        env:
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+        run: node scripts/agent/guard.mjs "$PR"
+      # Only pull requests that passed can enter the merge queue, which asks for the check again.
+      - if: github.event_name == 'merge_group'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success \
+            -f context="Agent path guard" -f description="Checked on the pull request"

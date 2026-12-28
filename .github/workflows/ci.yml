@@ -4,8 +4,7 @@ name: CI
 on:
   pull_request:
   merge_group:
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -14,6 +13,8 @@ jobs:
     name: App checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -30,9 +31,13 @@ jobs:
     name: Delivery checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - name: Actions are pinned and every job states its permissions
+        run: node scripts/check-workflows.mjs
       - name: Container image builds
         run: docker build --quiet .
       - name: Every environment renders
@@ -46,6 +51,8 @@ jobs:
     name: Sandbox checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

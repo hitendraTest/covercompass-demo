@@ -57,9 +57,41 @@ An agent reads text that anyone can write, so nothing it reads or produces is tr
 | Outbound traffic | Only HTTPS to the hosts in `allowlist.txt`. Everything else is blocked, also DNS | Docker internal network, a small Node.js proxy | `platform/agent-sandbox/proxy.mjs` |
 | No secrets | The sandbox gets no token at all. A separate job, which never runs agent code, holds a token for this repository only | GitHub Actions job permissions | `agent.yml` |
 | Pull requests only | The agent's patch is checked and pushed to a new `agent/*` branch, then opened as a pull request | Git, GitHub CLI | `scripts/agent/publish.sh` |
+| Protected folders | The required check `Agent path guard` fails when an `agent/*` branch touches `.github`, `deploy`, `platform` or `scripts`. It runs from `main`, so a branch cannot change it | GitHub Actions, GitHub REST API | `agent-guard.yml`, `scripts/agent/guard.mjs` |
+| Code owners | A person must approve every change to those folders | GitHub CODEOWNERS | `.github/CODEOWNERS` |
+| Pinned actions, least permissions | CI fails when an action is not pinned to a full commit SHA or a job does not state its permissions | Node.js | `scripts/check-workflows.mjs` |
+| No static keys | Images are signed with a short-lived identity. No cloud key exists in this repository | GitHub OIDC, Sigstore | `release.yml` |
 
 The agent is a **placeholder** that writes one small file. No AI service is connected. To try the
 sandbox on your computer, start Docker and run `bash scripts/agent/test-sandbox.sh`.
+
+### Turn on the protection
+
+The checks run by themselves, but only these settings make them block a merge. Rulesets on a
+private repository need GitHub Pro.
+
+1. **Settings → General → Features → Issues**: create the label `agent`.
+2. **Settings → Actions → General**
+   - Workflow permissions: **Read repository contents**, and turn on **Allow GitHub Actions to
+     create and approve pull requests**. Agents need it to open one.
+   - Turn on **Require actions to be pinned to a full-length commit SHA**.
+3. **Settings → Rules → Rulesets → New branch ruleset**, target `main`, enforcement **Active**
+   - Restrict deletions, and block force pushes.
+   - Require a pull request: 1 approval, **Require review from Code Owners**, dismiss stale
+     approvals, and require approval of the most recent push.
+   - Require status checks: `App checks`, `Delivery checks`, `Sandbox checks` and
+     `Agent path guard`, each with **GitHub Actions** as the source. Require branches to be up to
+     date, or use the merge queue.
+   - Bypass list: empty if you have a second reviewer. You cannot approve your own pull request, so
+     if you work alone, add **Repository admin** with **For pull requests only**.
+4. **A second ruleset**, target `gitops`: restrict deletions and block force pushes. Do not require
+   a pull request there, because the release writes to it.
+
+CI on a pull request from an agent waits until you press **Approve workflows to run**. That is a
+GitHub rule for pull requests opened with the workflow token. Read the change first.
+
+If you make the repository public, GitHub blocks `pull_request_target` by default. Allow it for
+`agent-guard.yml` with an Actions event policy, or the required check never reports.
 
 ## Run it on your computer
 

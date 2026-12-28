@@ -1,0 +1,5 @@
+# A change to these folders needs an approval from the owner.
+/.github/ @hitendraTest
+/deploy/ @hitendraTest
+/platform/ @hitendraTest
+/scripts/ @hitendraTest

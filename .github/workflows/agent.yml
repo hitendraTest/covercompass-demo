@@ -74,3 +74,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
         run: bash scripts/agent/publish.sh "$ISSUE" "$RUNNER_TEMP/patch/agent.patch"
+
+  guard:
+    name: 4. Judge the changed paths
+    needs: publish
+    uses: ./.github/workflows/agent-guard.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    with:
+      pr: ${{ needs.publish.outputs.pr }}
