@@ -8,3 +8,5 @@ scripts
 tests
 out
 *.md
+netlify
+netlify.toml

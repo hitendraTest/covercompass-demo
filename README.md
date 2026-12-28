@@ -171,6 +171,15 @@ The second script releases a good version up to 100 %, then a version that rejec
 and fails unless the bad one is rolled back. The Jira and Slack messages go to a small in-cluster
 "outbox" that prints them, so no accounts are needed.
 
+## Public demo site on Netlify
+
+Netlify builds a preview for every pull request and publishes `main` as the live site. It shows the
+app only: the signed image, canary and rollback run in Kubernetes. A merge goes live on Netlify
+without waiting for them. `/api/quotes` is a stand-in that stores nothing.
+
+In Netlify, import this repository from GitHub and keep the build settings, which come from
+`netlify.toml`. Add no secrets there, because previews build code from pull requests.
+
 ## Set it up on GitHub
 
 ### Part A: GitHub only
