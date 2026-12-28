@@ -1,0 +1,37 @@
+# The public demo site on Netlify: a preview for every pull request, and the live site from main.
+# It serves the app only. The signed image, the canary and the rollback run in Kubernetes, not here,
+# and Netlify publishes a merge without waiting for them.
+# Add no secrets in Netlify: previews build code from pull requests, also from agents.
+[build]
+  command = "bash netlify/build.sh"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+
+# A missing asset must be a 404, as in docker/nginx.conf. Other addresses open the app.
+[[redirects]]
+  from = "/assets/*"
+  to = "/404"
+  status = 404
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Keep these equal to docker/nginx.conf.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
