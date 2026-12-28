@@ -1,0 +1,3 @@
+# Hosts an agent may reach, over HTTPS only. One exact name per line, no wildcards.
+# Every host here is also a way for data to leave, so keep the list short.
+registry.npmjs.org

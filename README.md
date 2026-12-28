@@ -53,6 +53,13 @@ An agent reads text that anyone can write, so nothing it reads or produces is tr
 | Who can start an agent | Work starts only when a person with write, maintain or admin permission adds the label `agent` to an issue | GitHub Actions, GitHub REST API | `agent.yml`, `scripts/agent/check-labeler.sh` |
 | Hidden text | HTML comments, zero-width, bidirectional and other invisible characters are removed before an agent reads the text | Node.js | `scripts/agent/sanitize.mjs` |
 | Text is data | Issue text travels as a file. It is never placed in a workflow expression or a shell command | GitHub Actions artifacts | `agent.yml` |
+| Sandbox | Each ticket runs in a new non-root container with a read-only system and no capabilities. The container, its files and its network are deleted afterwards | Docker, GitHub-hosted runners | `scripts/agent/run-sandbox.sh`, `platform/agent-sandbox/` |
+| Outbound traffic | Only HTTPS to the hosts in `allowlist.txt`. Everything else is blocked, also DNS | Docker internal network, a small Node.js proxy | `platform/agent-sandbox/proxy.mjs` |
+| No secrets | The sandbox gets no token at all. A separate job, which never runs agent code, holds a token for this repository only | GitHub Actions job permissions | `agent.yml` |
+| Pull requests only | The agent's patch is checked and pushed to a new `agent/*` branch, then opened as a pull request | Git, GitHub CLI | `scripts/agent/publish.sh` |
+
+The agent is a **placeholder** that writes one small file. No AI service is connected. To try the
+sandbox on your computer, start Docker and run `bash scripts/agent/test-sandbox.sh`.
 
 ## Run it on your computer
 

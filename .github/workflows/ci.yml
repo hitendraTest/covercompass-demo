@@ -41,4 +41,12 @@ jobs:
             bash scripts/render.sh "$overlay" "example.com/web@sha256:$(printf '0%.0s' {1..64})" test CCG-1 > /dev/null
           done
       - name: Scripts have no errors
-        run: shellcheck scripts/*.sh scripts/agent/*.sh
+        run: shellcheck scripts/*.sh scripts/agent/*.sh platform/agent-sandbox/*.sh
+  sandbox:
+    name: Sandbox checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: bash scripts/agent/test-sandbox.sh
