@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: covercompass-production
+resources:
+  - ../../base
+patches:
+  - target: { kind: Rollout, name: covercompass }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 4
+      - op: add
+        path: /metadata/annotations/notifications.argoproj.io~1subscribe.on-rollout-aborted.slack
+        value: ""
+      - op: add
+        path: /metadata/annotations/notifications.argoproj.io~1subscribe.on-rollout-aborted.jira
+        value: ""
+      - op: add
+        path: /metadata/annotations/notifications.argoproj.io~1subscribe.on-rollout-completed.jira
+        value: ""
+  - target: { kind: IngressRoute, name: covercompass }
+    patch: |-
+      - op: replace
+        path: /spec/routes/0/match
+        value: Host(`covercompass.example`)

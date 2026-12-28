@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Cover Compass Go demo API
+  version: 0.1.0
+  description: The one endpoint the demo uses. Replace with your real contract.
+paths:
+  /api/quotes:
+    post:
+      operationId: createQuote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteRequest' }
+      responses:
+        '201':
+          description: Quote accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+components:
+  schemas:
+    CoverType:
+      type: string
+      enum: [property, liability, motor, cyber]
+    QuoteRequest:
+      type: object
+      required: [clientName, coverType, sumInsured]
+      properties:
+        clientName: { type: string, minLength: 2 }
+        coverType: { $ref: '#/components/schemas/CoverType' }
+        sumInsured: { type: number, minimum: 1000 }
+    Quote:
+      type: object
+      required: [reference, status]
+      properties:
+        reference: { type: string }
+        status: { type: string, enum: [received] }

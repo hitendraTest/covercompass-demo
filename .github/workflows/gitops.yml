@@ -1,0 +1,40 @@
+name: GitOps commit
+# The Release agent. It refuses any image that release.yml on main did not sign and attest.
+on:
+  workflow_call:
+    inputs:
+      environment: { required: true, type: string }
+      image: { required: true, type: string }
+      jira: { required: false, type: string, default: '' }
+permissions: {}
+jobs:
+  commit:
+    name: Verify and commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: read
+    env:
+      IMAGE: ${{ inputs.image }}
+      TARGET: ${{ inputs.environment }}
+      JIRA_ISSUE: ${{ inputs.jira }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Verify signature, SBOM and provenance
+        run: |
+          signer=(
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main"
+          )
+          cosign verify "${signer[@]}" "$IMAGE" > /dev/null
+          cosign verify-attestation "${signer[@]}" --type spdxjson "$IMAGE" > /dev/null
+          cosign verify-attestation "${signer[@]}" --type slsaprovenance1 "$IMAGE" > /dev/null
+      - name: Write the new digest to the gitops branch
+        run: bash scripts/gitops-commit.sh "$TARGET" "$IMAGE" "$GITHUB_SHA" "$JIRA_ISSUE"

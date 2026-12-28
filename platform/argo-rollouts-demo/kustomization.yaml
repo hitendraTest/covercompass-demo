@@ -1,0 +1,24 @@
+# Same as platform/argo-rollouts, but Slack and Jira both point at the in-cluster outbox.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argo-rollouts
+resources:
+  - ../argo-rollouts
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argo-rollouts-notification-configmap
+        namespace: argo-rollouts
+      data:
+        service.webhook.slack: |
+          url: http://outbox.monitoring.svc.cluster.local/slack
+          headers:
+            - name: Content-Type
+              value: application/json
+        service.webhook.jira: |
+          url: http://outbox.monitoring.svc.cluster.local/jira
+          headers:
+            - name: Content-Type
+              value: application/json

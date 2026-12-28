@@ -1,0 +1,35 @@
+# Production, with shorter waits so the whole canary finishes in a few minutes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../production
+patches:
+  - target: { kind: Rollout, name: covercompass }
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  - target: { kind: AnalysisTemplate, name: covercompass-canary }
+    patch: |-
+      apiVersion: argoproj.io/v1alpha1
+      kind: AnalysisTemplate
+      metadata:
+        name: covercompass-canary
+      spec:
+        args:
+          - name: namespace
+          - name: canary-hash
+          - name: prometheus
+            value: http://prometheus.monitoring.svc.cluster.local:9090
+          - name: window
+            value: 30s
+          - name: cpu-window
+            value: 1m
+          - name: warm-up
+            value: 40s
+          - name: interval
+            value: 5s
+          - name: max-p95-seconds
+            value: "0.5"
+          - name: cpu-limit-cores
+            value: "0.2"

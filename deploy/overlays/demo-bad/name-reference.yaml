@@ -1,0 +1,6 @@
+# Tells kustomize that a Rollout can refer to a ConfigMap by name.
+nameReference:
+  - kind: ConfigMap
+    fieldSpecs:
+      - kind: Rollout
+        path: spec/template/spec/volumes/configMap/name

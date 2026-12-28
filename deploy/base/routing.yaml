@@ -1,0 +1,32 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: covercompass
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: Host(`HOST_SET_BY_OVERLAY`)
+      services:
+        - name: covercompass
+          kind: TraefikService
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: covercompass
+spec:
+  weighted:
+    # Keep one visitor on one version. Without this, a page from the canary could ask the
+    # stable pods for a script file that only exists in the canary.
+    sticky:
+      cookie:
+        name: cc_release
+        httpOnly: true
+        sameSite: lax
+    # No weights here: Argo Rollouts writes them.
+    services:
+      - name: covercompass-stable
+        port: 80
+      - name: covercompass-canary
+        port: 80

@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: covercompass
+automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull # needed only while the GHCR package is private
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: covercompass
+  annotations:
+    delivery.covercompass/commit: COMMIT_PLACEHOLDER
+    delivery.covercompass/jira-issue: "JIRA_PLACEHOLDER"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 180
+  progressDeadlineAbort: true
+  selector:
+    matchLabels:
+      app: covercompass
+  template:
+    metadata:
+      labels:
+        app: covercompass
+      annotations:
+        delivery.covercompass/commit: COMMIT_PLACEHOLDER
+    spec:
+      serviceAccountName: covercompass
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: IMAGE_PLACEHOLDER
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  strategy:
+    canary:
+      canaryService: covercompass-canary
+      stableService: covercompass-stable
+      trafficRouting:
+        traefik:
+          weightedTraefikServiceName: covercompass
+      steps:
+        - setWeight: 5
+        - analysis: &check
+            templates:
+              - templateName: covercompass-canary
+            args:
+              - name: namespace
+                valueFrom:
+                  fieldRef: { fieldPath: metadata.namespace }
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 25
+        - analysis: *check
+        - setWeight: 50
+        - analysis: *check
+        # After the last step Argo Rollouts promotes the canary to 100 %.

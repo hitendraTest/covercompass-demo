@@ -1,0 +1,64 @@
+# Argo CD keeps each environment equal to its folder on the "gitops" branch.
+# Set repoURL (three places) to your repository before applying.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: covercompass
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/hgj12/covercompass-demo.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: covercompass-staging }
+    - { server: https://kubernetes.default.svc, namespace: covercompass-production }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: covercompass-staging
+  namespace: argocd
+spec:
+  project: covercompass
+  source:
+    repoURL: https://github.com/hgj12/covercompass-demo.git
+    targetRevision: gitops
+    path: staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: covercompass-staging
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, RespectIgnoreDifferences=true]
+  # Argo Rollouts owns the traffic weights and the service selectors while a canary runs.
+  ignoreDifferences:
+    - group: traefik.io
+      kind: TraefikService
+      jqPathExpressions: ['.spec.weighted.services[].weight']
+    - kind: Service
+      jqPathExpressions: ['.spec.selector."rollouts-pod-template-hash"']
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: covercompass-production
+  namespace: argocd
+spec:
+  project: covercompass
+  source:
+    repoURL: https://github.com/hgj12/covercompass-demo.git
+    targetRevision: gitops
+    path: production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: covercompass-production
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, RespectIgnoreDifferences=true]
+  ignoreDifferences:
+    - group: traefik.io
+      kind: TraefikService
+      jqPathExpressions: ['.spec.weighted.services[].weight']
+    - kind: Service
+      jqPathExpressions: ['.spec.selector."rollouts-pod-template-hash"']

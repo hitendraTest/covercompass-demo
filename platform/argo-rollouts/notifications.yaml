@@ -1,0 +1,55 @@
+# Slack and Jira messages sent by Argo Rollouts.
+# Values that start with $ come from the Secret argo-rollouts-notification-secret.
+# Before real use, set: the Jira site address, the Jira project key (CCG) and the id of your
+# "Done" transition (31).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argo-rollouts-notification-configmap
+data:
+  service.webhook.slack: |
+    url: $slack-webhook-url
+    headers:
+      - name: Content-Type
+        value: application/json
+  service.webhook.jira: |
+    url: https://YOUR-SITE.atlassian.net
+    basicAuth:
+      username: $jira-email
+      password: $jira-api-token
+    headers:
+      - name: Content-Type
+        value: application/json
+
+  # Do not add a "when" to these triggers. With one, the controller also evaluates it whenever
+  # the Rollout changes, and would close the ticket as soon as the canary starts.
+  trigger.on-rollout-aborted: |
+    - send: [rolled-back]
+  trigger.on-rollout-completed: |
+    - send: [promoted]
+
+  template.rolled-back: |
+    webhook:
+      slack:
+        method: POST
+        body: |
+          {"text": ":rotating_light: {{.rollout.metadata.name}} was rolled back. Commit {{index .rollout.metadata.annotations "delivery.covercompass/commit"}} failed its canary checks. All traffic is on the stable version."}
+      jira:
+        method: POST
+        path: /rest/api/2/issue
+        body: |
+          {
+            "fields": {
+              "project": {"key": "CCG"},
+              "issuetype": {"name": "Bug"},
+              "summary": "Rollback: {{.rollout.metadata.name}} commit {{index .rollout.metadata.annotations "delivery.covercompass/commit"}}",
+              "description": "The canary failed its analysis and was rolled back automatically.\nNamespace: {{.rollout.metadata.namespace}}\nOriginal ticket: {{index .rollout.metadata.annotations "delivery.covercompass/jira-issue"}}\nImage: {{(index .rollout.spec.template.spec.containers 0).image}}"
+            }
+          }
+  template.promoted: |
+    webhook:
+      jira:
+        method: POST
+        path: /rest/api/2/issue/{{index .rollout.metadata.annotations "delivery.covercompass/jira-issue"}}/transitions
+        body: |
+          {"transition": {"id": "31"}}

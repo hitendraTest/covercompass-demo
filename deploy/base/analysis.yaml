@@ -1,0 +1,87 @@
+# The four checks that run at 5 %, 25 % and 50 %.
+# A failed check aborts the rollout and sends all traffic back to the stable version.
+# A check with no data is "inconclusive": the rollout pauses for a person instead of guessing.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: covercompass-canary
+spec:
+  args:
+    - name: namespace
+    - name: canary-hash
+    - name: prometheus
+      value: http://prometheus.monitoring.svc.cluster.local:9090
+    - name: window # how much history each query looks at
+      value: 2m
+    - name: cpu-window # container CPU is sampled less often than requests, so look back further
+      value: 2m
+    - name: warm-up # must be longer than the window, so old traffic is not judged
+      value: 150s
+    - name: interval
+      value: 1m
+    - name: max-p95-seconds # the latency SLO
+      value: "0.5"
+    - name: cpu-limit-cores # keep equal to the container CPU limit
+      value: "0.2"
+  metrics:
+    - name: error-rate
+      initialDelay: "{{args.warm-up}}"
+      interval: "{{args.interval}}"
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] < 0.01
+      failureCondition: len(result) > 0 && result[0] >= 0.01
+      provider:
+        prometheus:
+          address: "{{args.prometheus}}"
+          query: |
+            (sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*",code=~"5.."}[{{args.window}}])) or vector(0))
+            /
+            sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*"}[{{args.window}}]))
+    - name: p95-latency
+      initialDelay: "{{args.warm-up}}"
+      interval: "{{args.interval}}"
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] <= {{args.max-p95-seconds}}
+      failureCondition: len(result) > 0 && result[0] > {{args.max-p95-seconds}}
+      provider:
+        prometheus:
+          address: "{{args.prometheus}}"
+          query: |
+            histogram_quantile(0.95, sum by (le) (
+              rate(traefik_service_request_duration_seconds_bucket{service=~"{{args.namespace}}-covercompass-canary-.*"}[{{args.window}}])
+            ))
+    - name: cpu-saturation
+      initialDelay: "{{args.warm-up}}"
+      interval: "{{args.interval}}"
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] < 0.8
+      failureCondition: len(result) > 0 && result[0] >= 0.8
+      provider:
+        prometheus:
+          address: "{{args.prometheus}}"
+          query: |
+            max(rate(container_cpu_usage_seconds_total{namespace="{{args.namespace}}",pod=~"covercompass-{{args.canary-hash}}-.*",container="web"}[{{args.cpu-window}}]))
+            / {{args.cpu-limit-cores}}
+    # Business metric: accepted quotes as a share of requests, canary compared with stable.
+    # 1.0 means the canary converts exactly like the version customers use today.
+    - name: quotes-accepted
+      initialDelay: "{{args.warm-up}}"
+      interval: "{{args.interval}}"
+      count: 3
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] >= 0.7 && result[0] <= 1.3
+      failureCondition: len(result) > 0 && (result[0] < 0.7 || result[0] > 1.3)
+      provider:
+        prometheus:
+          address: "{{args.prometheus}}"
+          query: |
+            (
+              (sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*",method="POST",code=~"2.."}[{{args.window}}])) or vector(0))
+              / sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-canary-.*"}[{{args.window}}]))
+            ) / (
+              sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-stable-.*",method="POST",code=~"2.."}[{{args.window}}]))
+              / sum(rate(traefik_service_requests_total{service=~"{{args.namespace}}-covercompass-stable-.*"}[{{args.window}}]))
+            )

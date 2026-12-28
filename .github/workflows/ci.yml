@@ -1,0 +1,44 @@
+name: CI
+# The same checks run twice: on the pull request, and again in the merge queue on top of the
+# latest main. "merge_group" is the merge queue event.
+on:
+  pull_request:
+  merge_group:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: App checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Generated API types match the contract
+        run: npm run generate:api-types && git diff --exit-code src/api/generated
+  delivery:
+    name: Delivery checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Container image builds
+        run: docker build --quiet .
+      - name: Every environment renders
+        run: |
+          for overlay in staging production demo demo-bad; do
+            bash scripts/render.sh "$overlay" "example.com/web@sha256:$(printf '0%.0s' {1..64})" test CCG-1 > /dev/null
+          done
+      - name: Scripts have no errors
+        run: shellcheck scripts/*.sh

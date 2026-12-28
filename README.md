@@ -1,0 +1,164 @@
+# Cover Compass Go: delivery pipeline demo
+
+A small broker quote app on the Cover Compass Go stack, with a pipeline that builds one image,
+releases it in small steps and rolls back by itself when a release is bad.
+
+This is **step 1 of 6** (the "Auto-deployment" screenshot). Steps 2 to 6 are listed under
+[Roadmap](#roadmap) and are not built yet.
+
+## How a change reaches production
+
+```mermaid
+flowchart LR
+  A[Merge queue] --> B[Build and scan] --> C[Sign and attest] --> D[GitOps commit] --> E[Staging checks]
+  E --> F[Canary 5 %] --> G[25 %] --> H[50 %] --> I[100 %, Jira ticket closed]
+  F & G & H -->|a check fails| R[Back to stable, bug ticket, Slack alert]
+```
+
+| Stage | What happens | Technology and service | Where |
+| --- | --- | --- | --- |
+| 1. Merge queue | Lint, format, tests, build and API type check run on the pull request, then again on top of the latest `main` | GitHub Actions, GitHub merge queue | `.github/workflows/ci.yml` |
+| 2. Build and scan | One image is built and pushed. The release stops on a fixable high or critical vulnerability. A list of everything in the image (SBOM) is saved | Docker BuildKit, GitHub Container Registry (GHCR), Trivy, SPDX | `Dockerfile`, `release.yml` |
+| 3. Sign and attest | The image digest is signed. The SBOM and the build record (provenance) are attached to it. No key is stored anywhere | Cosign (Sigstore), GitHub OIDC, SLSA provenance | `release.yml` |
+| 4. GitOps commit | The release agent checks the signature, then writes the new digest to the `gitops` branch. It is a plain script, not an AI agent | Bash, Kustomize, Cosign, Git | `gitops.yml`, `scripts/gitops-commit.sh` |
+| 5. Staging | Smoke, API contract and load checks run against the new image | curl, k6, kind | `scripts/staging-check.sh`, `tests/load.js` |
+| 6. Production canary | Traffic moves 5 % → 25 % → 50 % → 100 %. Four checks run at each step | Argo CD, Argo Rollouts, Traefik, Prometheus | `deploy/`, `platform/` |
+| 7. Promote or roll back | Promoted: the Jira ticket is closed. Failed: all traffic returns to stable, a bug is opened and Slack is told | Argo Rollouts notifications, Jira Cloud API, Slack webhook | `platform/argo-rollouts/notifications.yaml` |
+
+### The four canary checks
+
+| Check | Passes when |
+| --- | --- |
+| Error rate | under 1 % of canary requests fail |
+| p95 latency | at or under 500 ms |
+| CPU saturation | under 80 % of the container limit |
+| Quotes accepted (business metric) | within 30 % of the stable version's rate |
+
+One failed check rolls the release back. If a check has no data, for example because there is no
+traffic, the rollout pauses for a person. The limits are in `deploy/base/analysis.yaml`.
+
+### The app
+
+React 18, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form with Zod,
+and types generated from an OpenAPI file, at the version ranges in the Cover Compass Go
+`package.json`. nginx serves it. Tests use the runner built into Node, so nothing was added to
+the stack. nginx also answers `POST /api/quotes` as a stand-in for the backend.
+
+## Run it on your computer
+
+The app needs Node 22.18 or newer:
+
+```bash
+npm ci
+npm run dev
+```
+
+The full canary also needs [Docker](https://docs.docker.com/get-started/get-docker/),
+[kubectl](https://kubernetes.io/docs/tasks/tools/) and [kind](https://kind.sigs.k8s.io/), with
+port 8080 free. On Windows, use WSL.
+
+```bash
+bash scripts/cluster-up.sh       # local cluster with Traefik, Prometheus and Argo Rollouts
+bash scripts/canary-demo.sh      # one good release, then one broken release
+kind delete cluster --name covercompass
+```
+
+The second script releases a good version up to 100 %, then a version that rejects every quote,
+and fails unless the bad one is rolled back. The Jira and Slack messages go to a small in-cluster
+"outbox" that prints them, so no accounts are needed.
+
+## Set it up on GitHub
+
+### Part A: GitHub only
+
+1. Push this repository to GitHub with `main` as the default branch.
+2. Open the **Actions** tab and watch **Release**. No secrets are needed. Without a cluster, the
+   staging checks and the canary run in throwaway kind clusters inside the GitHub runner.
+3. Look at the results: the image under **Packages**, and the `gitops` branch with the exact
+   manifests for `staging` and `production`.
+4. Protect `main` under **Settings → Rules → Rulesets**: require a pull request, and require the
+   checks `App checks` and `Delivery checks`. If the option is there, also turn on
+   **Require merge queue**.
+
+Which protection you can use depends on who owns the repository:
+
+| Repository | Rulesets | Merge queue |
+| --- | --- | --- |
+| Personal account, private | Needs GitHub Pro | Not available |
+| Personal account, public | Yes | Not available |
+| Organization, public | Yes | Yes |
+| Organization, private | Needs GitHub Team or Enterprise Cloud | Needs Enterprise Cloud |
+
+Without a merge queue, turn on **Require branches to be up to date before merging**. It gives the
+same guarantee, but you update and merge pull requests one at a time.
+
+> Cosign's keyless signing writes a record to Sigstore's public log. It contains the repository
+> and workflow name, not the code. This also happens for private repositories.
+
+### Part B: your own cluster and accounts
+
+| You provide | Then do this |
+| --- | --- |
+| Kubernetes cluster | Install Argo CD. Apply `platform/argo-rollouts`, `platform/traefik` and `platform/prometheus` with `kubectl apply --server-side -k` (use `-f platform/prometheus/prometheus.yaml` for Prometheus). Leave out what the cluster already has |
+| Repository access for Argo CD | Set your repository in `platform/argocd/applications.yaml`, connect it in Argo CD if it is private, then apply the file |
+| GHCR pull access (private image) | Create a secret named `ghcr-pull` in both namespaces, using a token with `read:packages` |
+| Two host names | Replace `covercompass.example` and `staging.covercompass.example` in `deploy/overlays`. Add TLS in Traefik |
+| Existing Prometheus | Copy the two scrape jobs and change the `prometheus` address in `deploy/base/analysis.yaml` |
+| Slack incoming webhook | Add it to the secret below as `slack-webhook-url` |
+| Jira Cloud account and API token | Add them to the secret below. In `platform/argo-rollouts/notifications.yaml`, set the site address, the project key and the id of your "Done" transition |
+
+```bash
+kubectl -n argo-rollouts create secret generic argo-rollouts-notification-secret \
+  --from-literal=slack-webhook-url=... --from-literal=jira-email=... --from-literal=jira-api-token=... \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Last, set two repository variables under **Settings → Secrets and variables → Actions →
+Variables**: `STAGING_URL` to your staging address, and `PRODUCTION_CLUSTER` to `true`. The
+pipeline then checks the real staging and leaves the canary to your cluster.
+
+To link a release to a ticket, put its key in the commit message, for example
+`CCG-42 Add motor cover`.
+
+## Move it into the real Cover Compass Go repository
+
+1. Copy `Dockerfile`, `.dockerignore`, `docker/`, `deploy/`, `platform/`, `scripts/`, `tests/` and
+   `.github/`.
+2. Add a `test` script to `package.json`. The rest of CI uses scripts you already have.
+3. In `docker/nginx.conf`, delete the `/api/quotes` stand-in and route `/api` to the real backend.
+4. Point the "quotes accepted" check at the action that matters most to your business.
+5. Update the contract check in `scripts/staging-check.sh` to a real endpoint.
+
+## After a rollback
+
+Traffic is already safe. The `gitops` branch still names the bad image and Argo CD shows the app as
+degraded until the next good release. Usually you fix the problem in a new pull request and let it
+release. To clear the degraded state sooner, revert the last production commit on `gitops`:
+
+```bash
+git fetch origin gitops && git switch gitops
+git log --oneline -- production     # find the bad commit
+git revert <commit> && git push
+```
+
+## Good to know
+
+- **No database check.** The slide lists migration checks in staging. This is a frontend with no
+  database, so an API contract check runs there. `scripts/staging-check.sh` marks where a
+  migration check belongs when a service with a database joins.
+- **The cluster does not check signatures yet.** The pipeline does, before each GitOps commit.
+  Enforcing it in the cluster belongs to the security step.
+- **Actions are pinned to a commit**, and Dependabot proposes updates every week.
+- **One visitor stays on one version** during a canary, through a cookie. The 5 % is therefore 5 %
+  of new visitors.
+
+## Roadmap
+
+| Step | Screenshot | Adds | Status |
+| --- | --- | --- | --- |
+| 1 | Auto-deployment | The pipeline in this repository | Built |
+| 2 | Security by design | Hidden text removed from tickets, agent sandbox with an egress allowlist, signature checks in the cluster, feature flags, runtime threat detection | Not built |
+| 3 | Quality and security gates | CodeRabbit, SonarQube, Semgrep, Gitleaks, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Not built |
+| 4 | Reference architecture | Temporal workflows, OPA policy, event bus, audit log, Vault, OpenTelemetry, ClickHouse | Not built |
+| 5 | The agent team | Ten agents, each with its own instructions, tools and permissions | Not built |
+| 6 | Control tower | Dashboard for tickets in flight, gate results, delivery metrics, cost and control actions | Not built |

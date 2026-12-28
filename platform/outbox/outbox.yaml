@@ -1,0 +1,47 @@
+# DEMO ONLY. Prints every Slack or Jira call it receives, so the demo needs no accounts.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: outbox
+  namespace: monitoring
+data:
+  server.mjs: |
+    import { createServer } from 'node:http';
+    createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        console.log(JSON.stringify({ call: `${req.method} ${req.url}`, body: JSON.parse(body || '{}') }));
+        res.end('{}');
+      });
+    }).listen(8080);
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outbox
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels: { app: outbox }
+  template:
+    metadata:
+      labels: { app: outbox }
+    spec:
+      containers:
+        - name: outbox
+          image: node:22-alpine
+          command: [node, /app/server.mjs]
+          volumeMounts: [{ name: app, mountPath: /app }]
+      volumes:
+        - name: app
+          configMap: { name: outbox }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: outbox
+  namespace: monitoring
+spec:
+  selector: { app: outbox }
+  ports: [{ port: 80, targetPort: 8080 }]

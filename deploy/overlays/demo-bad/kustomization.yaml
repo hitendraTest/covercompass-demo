@@ -1,0 +1,20 @@
+# A release that passes its health check but rejects every quote. Used to prove the rollback.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: covercompass-production
+resources:
+  - ../demo
+configMapGenerator:
+  - name: broken-nginx
+    files: [default.conf]
+patches:
+  - target: { kind: Rollout, name: covercompass }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: { name: broken-nginx, configMap: { name: broken-nginx } }
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: { name: broken-nginx, mountPath: /etc/nginx/conf.d }
+configurations:
+  - name-reference.yaml

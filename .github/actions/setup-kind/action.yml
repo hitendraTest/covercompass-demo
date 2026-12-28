@@ -1,0 +1,15 @@
+name: Set up kind
+description: Installs the pinned kind binary after checking its checksum.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: v0.33.0
+        SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+      run: |
+        mkdir -p "$RUNNER_TEMP/bin"
+        curl -fsSL -o "$RUNNER_TEMP/bin/kind" "https://github.com/kubernetes-sigs/kind/releases/download/$VERSION/kind-linux-amd64"
+        echo "$SHA256  $RUNNER_TEMP/bin/kind" | sha256sum --check --quiet
+        chmod +x "$RUNNER_TEMP/bin/kind"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
