@@ -32,8 +32,10 @@ semgrep() {
     --config p/security-audit --config p/github-actions --config p/dockerfile .
 }
 trivy() {
-  # The volume keeps the vulnerability database, which Trivy refreshes once a day.
-  run -v covercompass-trivy:/root/.cache -v "$scanners/trivyignore.yaml:/trivyignore.yaml:ro" "$(image trivy)" fs \
+  # The volume keeps the vulnerability database, which Trivy refreshes once a day. Two scans that
+  # download it at the same moment break it, so the lock lets them take turns.
+  run -v covercompass-trivy:/root/.cache -v "$scanners/trivyignore.yaml:/trivyignore.yaml:ro" \
+    --entrypoint flock "$(image trivy)" /root/.cache/lock trivy fs \
     --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --include-dev-deps \
     --exit-code 1 --ignorefile /trivyignore.yaml --skip-dirs node_modules --skip-dirs dist \
     --quiet --disable-telemetry --skip-version-check .
