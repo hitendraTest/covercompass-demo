@@ -1,0 +1,28 @@
+{
+  "finished": "2026-12-29T09:44:23.103Z",
+  "run": "https://github.com/hitendraTest/covercompass-demo/actions/runs/52493021832",
+  "attempt": 1,
+  "issue": 26,
+  "startedBy": "hitendraTest",
+  "code": "a88a91719a5f53681b110195e50745b0eced4acc",
+  "result": "failure",
+  "stoppedAt": "work",
+  "stages": {
+    "ticket": "success",
+    "work": "failure",
+    "check": "skipped",
+    "publish": "skipped",
+    "guard": "skipped"
+  },
+  "ticketSha256": "ab834707b0c6f67b75e01462292f4c8d89671af58dd9800107a3f2a53561864e",
+  "patchSha256": null,
+  "use": {
+    "requests": 37,
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "spent": 0
+  },
+  "model": "z-ai/glm-5.3:free",
+  "pullRequest": null
+}
