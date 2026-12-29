@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { isContact, isEmail, isPhone } from './help.ts';
+import { HELP_FORM, helpBody, isContact, isEmail, isPhone } from './help.ts';
 
 test('accepts an email address as contact', () => {
   assert.equal(isEmail('sam@example.com'), true);
@@ -18,4 +19,15 @@ test('rejects contact values that are neither an email nor a phone number', () =
   assert.equal(isContact('not-a-contact'), false);
   assert.equal(isContact('123'), false);
   assert.equal(isContact('sam@'), false);
+});
+
+test('the form that Netlify reads in index.html has the same name and fields', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const form = html.match(/<form[^>]*>[^]*?<\/form>/)?.[0] ?? '';
+  const names = [...form.matchAll(/\bname="([^"]+)"/g)].map((match) => match[1]);
+  const body = new URLSearchParams(helpBody({ contact: 'a@b.co', details: 'x & y' }, ''));
+  assert.deepEqual([...body.keys()], ['form-name', ...names.slice(1)]);
+  assert.equal(names[0], HELP_FORM);
+  assert.equal(body.get('details'), 'x & y');
+  assert.match(form, / data-netlify="true" netlify-honeypot="website"/);
 });

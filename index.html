@@ -7,6 +7,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Netlify finds the Help center form here when it publishes, because the real one is drawn by
+      React. The names must match src/lib/help.ts. -->
+    <form name="help-center" method="POST" data-netlify="true" netlify-honeypot="website" hidden>
+      <input type="text" name="contact" />
+      <textarea name="details"></textarea>
+      <input type="text" name="website" />
+    </form>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

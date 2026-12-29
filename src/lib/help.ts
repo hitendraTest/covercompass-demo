@@ -28,3 +28,10 @@ export const helpSchema = z.object({
 });
 
 export type HelpRequest = z.infer<typeof helpSchema>;
+
+export const HELP_FORM = 'help-center';
+
+/** The request as Netlify Forms expects it. People cannot see "website", so only a bot fills it in. */
+export function helpBody(request: HelpRequest, website: string): string {
+  return new URLSearchParams({ 'form-name': HELP_FORM, ...request, website }).toString();
+}
