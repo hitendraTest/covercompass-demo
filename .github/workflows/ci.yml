@@ -58,6 +58,7 @@ jobs:
         with: { persist-credentials: false }
       - run: bash scripts/agent/test-sandbox.sh
       - run: bash scripts/agent/test-check.sh
+      - run: bash scripts/agent/test-codex.sh
   scans:
     name: Security scans
     runs-on: ubuntu-latest
