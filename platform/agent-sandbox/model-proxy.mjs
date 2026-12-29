@@ -9,8 +9,10 @@ export const PROVIDERS = {
     url: 'https://openrouter.ai/api/v1/responses',
     // Free models only, so that a run can never cost money.
     allows: (model) => model.endsWith(':free'),
+    // OpenRouter uses the next model when one is busy. Coding models that can use tools.
+    backups: ['prime-intellect/intellect-4:free', 'z-ai/glm-5.3:free'],
   },
-  openai: { url: 'https://api.openai.com/v1/responses', allows: () => true },
+  openai: { url: 'https://api.openai.com/v1/responses', allows: () => true, backups: [] },
 };
 
 // Tools that the AI service runs itself, such as web search or remote MCP servers, could carry data out past
@@ -28,7 +30,7 @@ const badTool = (tools) =>
   );
 
 /** Returns the request to send, or a reason to refuse it. */
-export function prepare(text, model) {
+export function prepare(text, model, backups = []) {
   let body;
   try {
     body = JSON.parse(text);
@@ -43,6 +45,8 @@ export function prepare(text, model) {
   const found = extra.find((name) => body[name]);
   if (found) return { refuse: `option ${found}` };
   body.store = false;
+  const others = backups.filter((name) => name !== model);
+  if (others.length) body.models = others;
   delete body.service_tier; // faster tiers cost more
   body.max_output_tokens = Math.min(body.max_output_tokens ?? MAX_OUTPUT, MAX_OUTPUT);
   return { body: JSON.stringify(body) };
@@ -74,15 +78,19 @@ export function readUsage(stream) {
 // and asks again. Codex itself stops after 5 minutes without an answer.
 const BUSY = [429, 502, 503];
 const MAX_WAIT = 240_000;
+const FIRST_WAIT = 5000;
 
 /** How long to wait before asking again, in milliseconds. */
-export function retryDelay(headers, attempt, now = Date.now()) {
+export function retryDelay(headers, attempt, now = Date.now(), first = FIRST_WAIT) {
   const jitter = 1 + Math.random() / 4;
+  // Each wait is longer than the one before, up to a minute, even if the AI service names a shorter
+  // one. Asking a busy model every few seconds only runs into the limit per minute as well.
+  const patience = Math.min(first * 2 ** attempt, 60_000) * jitter;
   const seconds = Number(headers['retry-after']);
-  if (seconds > 0) return seconds * 1000 + 1000 * jitter;
+  if (seconds > 0) return Math.max(seconds * 1000 * jitter, patience);
   const reset = Number(headers['x-ratelimit-reset']); // milliseconds since 1970
   if (reset > now) return reset - now + 1000 * jitter;
-  return 5000 * 2 ** attempt * jitter;
+  return patience;
 }
 
 /** Why the AI service refused, in fixed words only: its message can repeat part of a wrong key. */
@@ -100,10 +108,19 @@ export function reasonOf(text, headers = {}) {
   return reasons.join(', ') || 'no reason given';
 }
 
-export function createGateway({ key, model, budget, maxRequests, upstream, maxWait = MAX_WAIT }) {
+export function createGateway({
+  key,
+  model,
+  backups,
+  budget,
+  maxRequests,
+  upstream,
+  maxWait = MAX_WAIT,
+  firstWait = FIRST_WAIT,
+}) {
   const target = new URL(upstream);
   const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
-  const total = { requests: 0, input: 0, cached: 0, output: 0, spent: 0 };
+  const total = { requests: 0, input: 0, cached: 0, output: 0, spent: 0, refused: 0 };
 
   return createServer(async (request, response) => {
     const refuse = (status, reason) => {
@@ -126,19 +143,23 @@ export function createGateway({ key, model, budget, maxRequests, upstream, maxWa
     }
     if (total.requests >= maxRequests || total.spent >= budget)
       return refuse(403, 'the budget of this ticket is used up');
-    const { body, refuse: reason } = prepare(Buffer.concat(chunks).toString('utf8'), model);
+    const { body, refuse: reason } = prepare(
+      Buffer.concat(chunks).toString('utf8'),
+      model,
+      backups,
+    );
     if (reason) return refuse(403, reason);
 
     // Charge an estimate first, so that requests at the same time cannot pass the budget together.
     // The real use replaces it. If the answer breaks off, the estimate stays.
     const estimate = Math.round(size / 4) + MAX_OUTPUT;
     total.spent += estimate;
+    total.requests++;
     const giveUpAt = Date.now() + maxWait;
     let outgoing;
     let timer;
 
     const ask = (attempt) => {
-      total.requests++; // every try counts, because it can count at the AI service too
       outgoing = send(
         target,
         {
@@ -153,11 +174,13 @@ export function createGateway({ key, model, budget, maxRequests, upstream, maxWa
         (answer) => {
           const { statusCode: status, headers } = answer;
           const failed = status >= 400;
-          const delay = BUSY.includes(status) ? retryDelay(headers, attempt) : Infinity;
-          const again =
-            Date.now() + delay < giveUpAt &&
-            total.requests < maxRequests &&
-            headers['x-should-retry'] !== 'false';
+          const busy = BUSY.includes(status);
+          const now = Date.now();
+          const delay = busy ? retryDelay(headers, attempt, now, firstWait) : Infinity;
+          const again = now + delay < giveUpAt && headers['x-should-retry'] !== 'false';
+          // A busy service did no work, so only the answer counts towards the limit of the ticket.
+          if (busy) total.refused++;
+          if (busy && !again) total.requests--;
           if (!again) {
             response.writeHead(status, {
               'content-type': headers['content-type'] ?? 'application/json',
@@ -207,6 +230,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   createGateway({
     key,
     model,
+    backups: provider.backups,
     budget: Number(BUDGET ?? 1_000_000),
     maxRequests: Number(MAX_REQUESTS ?? 40),
     upstream: UPSTREAM ?? provider.url, // UPSTREAM is for the test

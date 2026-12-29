@@ -25,6 +25,8 @@ test('OpenRouter is limited to free models', () => {
   assert.ok(PROVIDERS.openrouter.allows('z-ai/glm-5.3:free'));
   for (const model of ['openai/gpt-6.2-sol', 'x:free:nitro', ':freedom', ''])
     assert.ok(!PROVIDERS.openrouter.allows(model), model);
+  assert.ok(PROVIDERS.openrouter.backups.every(PROVIDERS.openrouter.allows));
+  assert.deepEqual(PROVIDERS.openai.backups, []);
 });
 
 test('refuses other models, and tools that run outside the sandbox', () => {
@@ -42,6 +44,12 @@ test('refuses other models, and tools that run outside the sandbox', () => {
 test('stores nothing and caps the length of an answer', () => {
   const { body } = prepare('{"model":"m","store":true,"max_output_tokens":999999}', 'm');
   assert.deepEqual(JSON.parse(body), { model: 'm', store: false, max_output_tokens: 32000 });
+});
+
+test('names other models for when the first one is busy', () => {
+  const models = (backups) => JSON.parse(prepare('{"model":"m"}', 'm', backups).body).models;
+  assert.deepEqual(models(['a', 'm', 'b']), ['a', 'b']);
+  assert.equal(models([]), undefined);
 });
 
 test('counts what an answer used', () => {
@@ -92,10 +100,12 @@ test('adds the key, passes only one address, and stops at the limits', async () 
 
 test('waits as long as the AI service asks', () => {
   const between = (value, low, high) => assert.ok(value >= low && value <= high, String(value));
-  between(retryDelay({ 'retry-after': '30' }, 0), 31_000, 31_250);
+  between(retryDelay({ 'retry-after': '30' }, 0), 30_000, 37_500);
   between(retryDelay({ 'x-ratelimit-reset': '61000' }, 0, 1000), 61_000, 61_250);
   between(retryDelay({}, 0), 5000, 6250);
   between(retryDelay({ 'retry-after': 'soon' }, 2), 20_000, 25_000);
+  between(retryDelay({ 'retry-after': '5' }, 3), 40_000, 50_000);
+  between(retryDelay({}, 9), 60_000, 75_000);
 });
 
 test('explains a refusal without repeating its message', () => {
@@ -121,8 +131,8 @@ test('asks again when the AI service is busy, but not without end', async () => 
   );
   const ask = async (limits) => {
     count = 0;
-    const options = { key: 'k', model: 'm', upstream, budget: 1e6, maxRequests: 9, ...limits };
-    const gateway = await listen(createGateway(options));
+    const options = { key: 'k', model: 'm', upstream, budget: 1e6, maxRequests: 9 };
+    const gateway = await listen(createGateway({ ...options, firstWait: 5, ...limits }));
     const response = await fetch(`${gateway}/v1/responses`, {
       method: 'POST',
       body: '{"model":"m"}',
@@ -131,8 +141,12 @@ test('asks again when the AI service is busy, but not without end', async () => 
     return [response.status, count];
   };
   assert.deepEqual(await ask({}), [200, 2]);
-  busy = 9;
-  assert.deepEqual(await ask({ maxRequests: 2 }), [429, 2]);
+  busy = 3;
+  assert.deepEqual(await ask({ maxRequests: 1 }), [200, 4], 'refused tries are not counted');
+  busy = 999;
+  const [status, tries] = await ask({ maxWait: 400 });
+  assert.equal(status, 429);
+  assert.ok(tries > 2 && tries < 9, `${tries} tries, each after a longer wait`);
   headers = { 'x-ratelimit-reset': String(Date.now() + 3_600_000) };
   assert.deepEqual(await ask({}), [429, 1]);
   headers = { 'retry-after': '0.01', 'x-should-retry': 'false' };

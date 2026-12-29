@@ -7,7 +7,7 @@
 set -euo pipefail
 export PROVIDER=${PROVIDER:-openrouter} MODEL=${MODEL:-} MODEL_KEY=
 case $PROVIDER in
-  openrouter) name=OPENROUTER_API_KEY MODEL=${MODEL:-z-ai/glm-5.3:free} ;;
+  openrouter) name=OPENROUTER_API_KEY MODEL=${MODEL:-particle-ai/particle-1:free} ;;
   openai) name=OPENAI_API_KEY MODEL=${MODEL:-gpt-6.2-sol} ;;
   *) echo "PROVIDER must be openrouter or openai" >&2; exit 1 ;;
 esac
