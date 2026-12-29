@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { after, test } from 'node:test';
-import { createGateway, prepare, PROVIDERS, readUsage, weigh } from './model-proxy.mjs';
+import {
+  createGateway,
+  prepare,
+  PROVIDERS,
+  readUsage,
+  reasonOf,
+  retryDelay,
+  weigh,
+} from './model-proxy.mjs';
 
 const servers = [];
 after(() => servers.forEach((server) => server.close()));
@@ -80,4 +88,53 @@ test('adds the key, passes only one address, and stops at the limits', async () 
   const cheap = await start({ budget: 1400 });
   assert.deepEqual([await ask(cheap), await ask(cheap)], [200, 403]);
   assert.equal(seen.length, 3);
+});
+
+test('waits as long as the AI service asks', () => {
+  const between = (value, low, high) => assert.ok(value >= low && value <= high, String(value));
+  between(retryDelay({ 'retry-after': '30' }, 0), 31_000, 31_250);
+  between(retryDelay({ 'x-ratelimit-reset': '61000' }, 0, 1000), 61_000, 61_250);
+  between(retryDelay({}, 0), 5000, 6250);
+  between(retryDelay({ 'retry-after': 'soon' }, 2), 20_000, 25_000);
+});
+
+test('explains a refusal without repeating its message', () => {
+  const metadata = { limit_source: 'openrouter_new_account', error_type: 'Key sk-123' };
+  const text = JSON.stringify({ error: { message: 'Key sk-123', metadata } });
+  assert.equal(
+    reasonOf(text, { 'x-ratelimit-reset': '0' }),
+    'limit_source=openrouter_new_account, limit resets at 1970-01-01T00:00:00.000Z',
+  );
+  assert.equal(reasonOf('oops'), 'no reason given');
+});
+
+test('asks again when the AI service is busy, but not without end', async () => {
+  let count = 0;
+  let headers = { 'retry-after': '0.01' };
+  let busy = 1;
+  const upstream = await listen(
+    createServer((request, response) => {
+      request.resume();
+      if (count++ < busy) return response.writeHead(429, headers).end('{}');
+      response.end('fine');
+    }),
+  );
+  const ask = async (limits) => {
+    count = 0;
+    const options = { key: 'k', model: 'm', upstream, budget: 1e6, maxRequests: 9, ...limits };
+    const gateway = await listen(createGateway(options));
+    const response = await fetch(`${gateway}/v1/responses`, {
+      method: 'POST',
+      body: '{"model":"m"}',
+    });
+    await response.text();
+    return [response.status, count];
+  };
+  assert.deepEqual(await ask({}), [200, 2]);
+  busy = 9;
+  assert.deepEqual(await ask({ maxRequests: 2 }), [429, 2]);
+  headers = { 'x-ratelimit-reset': String(Date.now() + 3_600_000) };
+  assert.deepEqual(await ask({}), [429, 1]);
+  headers = { 'retry-after': '0.01', 'x-should-retry': 'false' };
+  assert.deepEqual(await ask({}), [429, 1]);
 });

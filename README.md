@@ -90,6 +90,9 @@ packages or change the pipeline.
   `:free` are accepted.
 - **OpenRouter allows 50 free requests a day** per account, or 1000 after buying 10 credits. A ticket can
   use up to 40.
+- **When a free model is busy** (error 429), the gateway waits up to 4 minutes and asks again. If it still
+  fails, the step "Run in the sandbox" shows the reason under "Model gateway". Try again later, or set
+  `AGENT_MODEL` to another free model that supports tools.
 - **Free models may keep or train on what they receive.** They get the ticket and the code, so never
   put personal details in a ticket. The logs of a run are public when the repository is.
 - Do not use a ChatGPT login here. OpenAI does not allow it for public repositories.

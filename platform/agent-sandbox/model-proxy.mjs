@@ -70,7 +70,37 @@ export function readUsage(stream) {
   return null;
 }
 
-export function createGateway({ key, model, budget, maxRequests, upstream }) {
+// Free models are often busy for a moment, and Codex gives up at the first 429. So the gateway waits
+// and asks again. Codex itself stops after 5 minutes without an answer.
+const BUSY = [429, 502, 503];
+const MAX_WAIT = 240_000;
+
+/** How long to wait before asking again, in milliseconds. */
+export function retryDelay(headers, attempt, now = Date.now()) {
+  const jitter = 1 + Math.random() / 4;
+  const seconds = Number(headers['retry-after']);
+  if (seconds > 0) return seconds * 1000 + 1000 * jitter;
+  const reset = Number(headers['x-ratelimit-reset']); // milliseconds since 1970
+  if (reset > now) return reset - now + 1000 * jitter;
+  return 5000 * 2 ** attempt * jitter;
+}
+
+/** Why the AI service refused, in fixed words only: its message can repeat part of a wrong key. */
+export function reasonOf(text, headers = {}) {
+  const reasons = [];
+  try {
+    const { metadata } = JSON.parse(text).error;
+    for (const name of ['limit_source', 'error_type', 'provider_code'])
+      if (/^[a-z_]{1,60}$/.test(metadata?.[name] ?? '')) reasons.push(`${name}=${metadata[name]}`);
+  } catch {
+    // no details
+  }
+  const reset = new Date(Number(headers['x-ratelimit-reset'] ?? NaN));
+  if (!Number.isNaN(reset.getTime())) reasons.push(`limit resets at ${reset.toISOString()}`);
+  return reasons.join(', ') || 'no reason given';
+}
+
+export function createGateway({ key, model, budget, maxRequests, upstream, maxWait = MAX_WAIT }) {
   const target = new URL(upstream);
   const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
   const total = { requests: 0, input: 0, cached: 0, output: 0, spent: 0 };
@@ -102,43 +132,70 @@ export function createGateway({ key, model, budget, maxRequests, upstream }) {
     // Charge an estimate first, so that requests at the same time cannot pass the budget together.
     // The real use replaces it. If the answer breaks off, the estimate stays.
     const estimate = Math.round(size / 4) + MAX_OUTPUT;
-    total.requests++;
     total.spent += estimate;
-    const outgoing = send(
-      target,
-      {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${key}`,
-          'content-type': 'application/json',
-          'content-length': Buffer.byteLength(body),
-          accept: request.headers.accept ?? 'text/event-stream',
+    const giveUpAt = Date.now() + maxWait;
+    let outgoing;
+    let timer;
+
+    const ask = (attempt) => {
+      total.requests++; // every try counts, because it can count at the AI service too
+      outgoing = send(
+        target,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${key}`,
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+            accept: request.headers.accept ?? 'text/event-stream',
+          },
         },
-      },
-      (answer) => {
-        const type = answer.headers['content-type'] ?? 'application/json';
-        response.writeHead(answer.statusCode, { 'content-type': type });
-        let tail = '';
-        answer.on('data', (chunk) => (tail = (tail + chunk.toString('latin1')).slice(-2_000_000)));
-        answer.on('end', () => {
-          const usage = readUsage(tail);
-          if (usage) {
-            for (const name of ['input', 'cached', 'output']) total[name] += usage[name];
-            total.spent += weigh(usage) - estimate;
-          } else if (answer.statusCode >= 400) total.spent -= estimate;
-          // The message can repeat part of a wrong key, so only the status is logged.
-          if (answer.statusCode >= 400) console.log(`AI SERVICE ANSWERED ${answer.statusCode}`);
-          console.log(`USAGE ${JSON.stringify(total)}`);
-        });
-        answer.on('error', () => response.destroy());
-        answer.pipe(response);
-      },
-    );
-    outgoing.on('error', () =>
-      response.headersSent ? response.destroy() : refuse(502, 'the AI service is not reachable'),
-    );
-    response.on('close', () => outgoing.destroy());
-    outgoing.end(body);
+        (answer) => {
+          const { statusCode: status, headers } = answer;
+          const failed = status >= 400;
+          const delay = BUSY.includes(status) ? retryDelay(headers, attempt) : Infinity;
+          const again =
+            Date.now() + delay < giveUpAt &&
+            total.requests < maxRequests &&
+            headers['x-should-retry'] !== 'false';
+          if (!again) {
+            response.writeHead(status, {
+              'content-type': headers['content-type'] ?? 'application/json',
+            });
+            answer.pipe(response);
+          }
+          let tail = '';
+          answer.on(
+            'data',
+            (chunk) => (tail = (tail + chunk.toString('latin1')).slice(-2_000_000)),
+          );
+          answer.on('end', () => {
+            if (failed) console.log(`AI SERVICE ANSWERED ${status}: ${reasonOf(tail, headers)}`);
+            if (again) {
+              console.log(`Asking again in ${Math.round(delay / 1000)} seconds`);
+              if (!response.destroyed) timer = setTimeout(ask, delay, attempt + 1);
+            } else {
+              const usage = readUsage(tail);
+              if (usage) {
+                for (const name of ['input', 'cached', 'output']) total[name] += usage[name];
+                total.spent += weigh(usage) - estimate;
+              } else if (failed) total.spent -= estimate;
+            }
+            console.log(`USAGE ${JSON.stringify(total)}`);
+          });
+          answer.on('error', () => response.destroy());
+        },
+      );
+      outgoing.on('error', () =>
+        response.headersSent ? response.destroy() : refuse(502, 'the AI service is not reachable'),
+      );
+      outgoing.end(body);
+    };
+    response.on('close', () => {
+      clearTimeout(timer);
+      outgoing.destroy();
+    });
+    ask(0);
   });
 }
 
