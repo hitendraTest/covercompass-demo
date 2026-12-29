@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Compass } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { createQuote } from '@/api/quotes';
 import { Button } from '@/components/Button';
@@ -44,7 +45,15 @@ export function NewQuotePage() {
         <div className="flex items-center gap-2 font-semibold">
           <Compass className="h-5 w-5 text-teal-700" aria-hidden /> Cover Compass Go
         </div>
-        <ReleaseBadge />
+        <div className="flex items-center gap-4">
+          <Link
+            to="/help"
+            className="text-sm font-medium text-teal-800 underline-offset-4 hover:underline"
+          >
+            Help center
+          </Link>
+          <ReleaseBadge />
+        </div>
       </header>
       <main className="mx-auto max-w-lg px-6 py-10">
         <h1 className="text-2xl font-semibold">New quote</h1>
