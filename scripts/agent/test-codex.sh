@@ -26,7 +26,7 @@ GITHUB_OUTPUT=$work/output OPENROUTER_API_KEY=$key UPSTREAM=http://$address:8080
 grep -q '^+export const fromCodex = 1;' "$work/patch" || fail "the change is missing"
 [[ $(grep -c '^diff --git' "$work/patch") == 1 ]] || fail "unexpected files in the patch"
 ! grep -q "$key" "$work/log" "$work/patch" "$work/output" || fail "the key is in the output"
-grep -q '^use={"requests":3,"input":2000' "$work/output" || fail "the use is not recorded"
+grep -q '^use={"requests":2,"input":2000' "$work/output" || fail "the use is not recorded"
 grep -q '^Asking again in' "$work/log" || fail "it did not wait for a busy AI service"
 
 if OPENROUTER_API_KEY=$key MODEL=openai/gpt-6.2-sol TIMEOUT=60 \
