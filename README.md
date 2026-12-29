@@ -80,7 +80,7 @@ packages or change the pipeline.
 | Setting | Where | Default |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | **Settings → Environments → agent → Environment secrets** | none, needed |
-| `AGENT_MODEL` | The same page, under **Environment variables** | `z-ai/glm-5.3:free` |
+| `AGENT_MODEL` | The same page, under **Environment variables** | `particle-ai/particle-1:free` |
 | `AGENT_PROVIDER` | The same page. `openai` uses the paid OpenAI API and the secret `OPENAI_API_KEY` | `openrouter` |
 
 - **The key never enters the sandbox.** A separate container, the model gateway
@@ -90,9 +90,9 @@ packages or change the pipeline.
   `:free` are accepted.
 - **OpenRouter allows 50 free requests a day** per account, or 1000 after buying 10 credits. A ticket can
   use up to 40.
-- **When a free model is busy** (error 429), the gateway waits up to 4 minutes and asks again. If it still
-  fails, the step "Run in the sandbox" shows the reason under "Model gateway". Try again later, or set
-  `AGENT_MODEL` to another free model that supports tools.
+- **When a free model is busy** (error 429), OpenRouter uses one of two other free models. If all are
+  busy, the gateway waits and asks again for up to 4 minutes. Refused tries do not count towards the 40
+  requests. If it still fails, the step "Run in the sandbox" shows the reason under "Model gateway".
 - **Free models may keep or train on what they receive.** They get the ticket and the code, so never
   put personal details in a ticket. The logs of a run are public when the repository is.
 - Do not use a ChatGPT login here. OpenAI does not allow it for public repositories.
