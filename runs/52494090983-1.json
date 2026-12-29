@@ -1,0 +1,28 @@
+{
+  "finished": "2026-12-29T09:49:47.768Z",
+  "run": "https://github.com/hitendraTest/covercompass-demo/actions/runs/52494090983",
+  "attempt": 1,
+  "issue": 26,
+  "startedBy": "hitendraTest",
+  "code": "a88a91719a5f53681b110195e50745b0eced4acc",
+  "result": "success",
+  "stoppedAt": null,
+  "stages": {
+    "ticket": "success",
+    "work": "success",
+    "check": "success",
+    "publish": "success",
+    "guard": "success"
+  },
+  "ticketSha256": "ab834707b0c6f67b75e01462292f4c8d89671af58dd9800107a3f2a53561864e",
+  "patchSha256": "ca8911e84e26b422b55330064e514c378f3f86cae599d6cf7b5d193f8aa4eb53",
+  "use": {
+    "requests": 8,
+    "input": 58683,
+    "cached": 47616,
+    "output": 1604,
+    "spent": 21468
+  },
+  "model": "particle-ai/particle-1:free",
+  "pullRequest": 28
+}
