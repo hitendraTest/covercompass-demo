@@ -1,0 +1,32 @@
+# How Codex runs in the sandbox. The container is the sandbox, so Codex adds none of its own.
+model_provider = "gateway"
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+web_search = "disabled"
+check_for_update_on_startup = false
+# Instructions come from agent-instructions.md only, never from files in the repository.
+project_doc_max_bytes = 0
+# Codex does not know the free models, so it needs to be told how much they can read.
+model_context_window = 200000
+
+[model_providers.gateway]
+name = "Model gateway"
+base_url = "http://model:3129/v1"
+wire_api = "responses"
+supports_websockets = false
+request_max_retries = 2
+stream_max_retries = 2
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+[agents]
+enabled = false
+
+[features]
+apps = false
+remote_plugin = false
+enable_request_compression = false

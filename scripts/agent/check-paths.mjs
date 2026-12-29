@@ -16,6 +16,7 @@ const PROTECTED = [
   /(^|\/)(node_modules|dist)(\/|$)/i,
   /(^|\/)(package|package-lock|tsconfig[^/]*|jsconfig)\.json$/i,
   /\.config\.[^/.]+$/i,
+  /(^|\/)(agents|claude|gemini)(\.[^/]+)?\.md$/i, // instructions that the next agent would follow
 ];
 
 export const protectedPaths = (paths) =>
