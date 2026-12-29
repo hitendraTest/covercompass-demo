@@ -18,7 +18,8 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-const field = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm';
+const field =
+  'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600';
 
 export function NewQuotePage() {
   const {
@@ -46,10 +47,11 @@ export function NewQuotePage() {
         </div>
         <ReleaseBadge />
       </header>
-      <main className="mx-auto max-w-lg px-6 py-10">
+      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 sm:py-10">
         <h1 className="text-2xl font-semibold">New quote</h1>
+        <p className="mt-2 text-slate-600">Get an indicative yearly premium in under a minute.</p>
         <form
-          className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+          className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-6"
           onSubmit={handleSubmit((values) => quote.mutate(values))}
           noValidate
         >
@@ -80,10 +82,15 @@ export function NewQuotePage() {
               <span className="text-sm text-red-700">{errors.sumInsured.message}</span>
             )}
           </label>
-          <p className="text-sm text-slate-600">
-            Indicative yearly premium: <strong>{premium.toLocaleString('en')}</strong>
-          </p>
-          <Button type="submit" disabled={quote.isPending || !flags.quoteSubmission}>
+          <div className="rounded-lg border border-teal-200 bg-teal-50 p-4">
+            <p className="text-sm text-teal-800">Indicative yearly premium</p>
+            <p className="mt-1 text-3xl font-bold text-teal-900">{premium.toLocaleString('en')}</p>
+          </div>
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={quote.isPending || !flags.quoteSubmission}
+          >
             Request quote
           </Button>
           <div role="status" className="text-sm">
