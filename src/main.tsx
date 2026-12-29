@@ -5,8 +5,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { NewQuotePage } from '@/pages/NewQuotePage';
+import { SupportPage } from '@/pages/SupportPage';
 
-const router = createBrowserRouter([{ path: '*', element: <NewQuotePage /> }]);
+const router = createBrowserRouter([
+  { path: '/', element: <NewQuotePage /> },
+  { path: '/support', element: <SupportPage /> },
+  { path: '*', element: <NewQuotePage /> },
+]);
 const queryClient = new QueryClient();
 
 createRoot(document.getElementById('root')!).render(
