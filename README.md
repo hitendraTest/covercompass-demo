@@ -68,8 +68,33 @@ An agent reads text that anyone can write, so nothing it reads or produces is tr
 | Feature flag | Quote submission can be switched off without a new image or a restart. The form is disabled and nginx refuses the request | Kubernetes ConfigMap, nginx, Argo CD | `scripts/set-flag.sh`, `feature-flag.yml` |
 | Shell alert | Falco reports any shell inside the app container | Falco 0.45 (eBPF) | `platform/falco/` |
 
-The agent is a **placeholder** that writes one small file. No AI service is connected. To try the
-sandbox on your computer, start Docker and run `bash scripts/agent/test-sandbox.sh`.
+The agent is **Codex** (OpenAI's coding program), see below. To try the sandbox on your computer,
+start Docker and run `bash scripts/agent/test-sandbox.sh`.
+
+### The coding agent
+
+Codex reads the ticket and the rules in `platform/agent-sandbox/agent-instructions.md`, changes the
+app and runs lint, tests and build itself. It can add pages, forms and components. It cannot add npm
+packages or change the pipeline.
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | **Settings → Environments → agent → Environment secrets** | none, needed |
+| `AGENT_MODEL` | The same page, under **Environment variables** | `z-ai/glm-5.3:free` |
+| `AGENT_PROVIDER` | The same page. `openai` uses the paid OpenAI API and the secret `OPENAI_API_KEY` | `openrouter` |
+
+- **The key never enters the sandbox.** A separate container, the model gateway
+  (`platform/agent-sandbox/model-proxy.mjs`), holds it and adds it to each request.
+- **Limits per ticket:** 40 requests, 30 minutes, one model, and a budget of 1 million weighted tokens
+  (about 2 US dollars with `gpt-6.2-sol` in December 2026). With OpenRouter, only models that end in
+  `:free` are accepted.
+- **OpenRouter allows 50 free requests a day** per account, or 1000 after buying 10 credits. A ticket can
+  use up to 40.
+- **Free models may keep or train on what they receive.** They get the ticket and the code, so never
+  put personal details in a ticket. The logs of a run are public when the repository is.
+- Do not use a ChatGPT login here. OpenAI does not allow it for public repositories.
+
+`bash scripts/agent/test-codex.sh` proves the set-up without an account.
 
 ### Stop all agents
 
@@ -272,8 +297,8 @@ git revert <commit> && git push
 | Step | Screenshot | Adds | Status |
 | --- | --- | --- | --- |
 | 1 | Auto-deployment | The pipeline in this repository | Built |
-| 2 | Security by design | Hidden text removed from tickets, agent sandbox with an egress allowlist, signature checks in the cluster, a feature flag, runtime threat detection | Built, with a placeholder agent |
+| 2 | Security by design | Hidden text removed from tickets, agent sandbox with an egress allowlist, signature checks in the cluster, a feature flag, runtime threat detection | Built |
 | 3 | Quality and security gates | Semgrep, Gitleaks and Trivy on pull requests. The same scans, lint and tests before an agent's pull request. Still to come: CodeRabbit, SonarQube, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Started |
 | 4 | Reference architecture | A stop button and a run log for agents. Still to come: Temporal workflows, OPA policy, event bus, Vault, OpenTelemetry, ClickHouse | Started |
-| 5 | The agent team | Ten agents, each with its own instructions, tools and permissions | Not built |
+| 5 | The agent team | The coder. Still to come: nine more agents, each with its own instructions, tools and permissions | Started |
 | 6 | Control tower | Dashboard for tickets in flight, gate results, delivery metrics, cost and control actions | Not built |

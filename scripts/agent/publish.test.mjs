@@ -130,6 +130,8 @@ test('everything that judges or builds the work is protected', () => {
     'src/api/generated/types.ts',
     'docs/architecture/openapi-phase1.yaml',
     'docs/Architecture/x',
+    'src/AGENTS.md',
+    'docs/AGENTS.override.md',
     'SRC/x.ts',
   ];
   assert.deepEqual(protectedPaths(paths), paths);

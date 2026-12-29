@@ -1,0 +1,8 @@
+{
+  "name": "covercompass-agent-tools",
+  "private": true,
+  "description": "Programs installed in the agent sandbox. Not part of the app.",
+  "dependencies": {
+    "@openai/codex": "0.180.0"
+  }
+}

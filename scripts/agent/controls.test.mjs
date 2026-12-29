@@ -30,16 +30,22 @@ const env = {
 
 test('a record says where a run stopped and why', () => {
   const ok = Array(5).fill('success');
-  const outputs = { ticket: { sha256: 't' }, work: { sha256: 'p' }, publish: { pr: '12' } };
+  const outputs = {
+    ticket: { sha256: 't' },
+    work: { sha256: 'p', model: 'm:free', use: '{"requests":3}' },
+    publish: { pr: '12' },
+  };
   const done = toRecord({ ...env, NEEDS: needs(ok, outputs) });
   assert.equal(done.result, 'success');
   assert.equal(done.stoppedAt, null);
   assert.deepEqual([done.ticketSha256, done.patchSha256, done.pullRequest], ['t', 'p', 12]);
 
+  assert.deepEqual([done.model, done.use], ['m:free', { requests: 3 }]);
+
   const failed = ['success', 'success', 'failure', 'skipped', 'skipped'];
   const stopped = toRecord({ ...env, NEEDS: needs(failed) });
   assert.deepEqual([stopped.result, stopped.stoppedAt], ['failure', 'check']);
-  assert.equal(stopped.pullRequest, null);
+  assert.deepEqual([stopped.pullRequest, stopped.use], [null, null]);
 
   const paused = ['success', 'cancelled', 'skipped', 'skipped', 'skipped'];
   assert.equal(toRecord({ ...env, NEEDS: needs(paused) }).result, 'cancelled');

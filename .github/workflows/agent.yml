@@ -45,10 +45,13 @@ jobs:
     name: 2. Run in the sandbox
     needs: ticket
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
+    environment: agent # holds the key of the AI service, for the main branch only
     permissions:
       contents: read # to read the code. The sandbox itself gets no token at all
     outputs:
+      use: ${{ steps.work.outputs.use }}
+      model: ${{ steps.work.outputs.model }}
       sha256: ${{ steps.work.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,8 +59,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: ticket, path: "${{ runner.temp }}/ticket" }
       - id: work
+        env:
+          # Only the model gateway gets the key, never the sandbox.
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PROVIDER: ${{ vars.AGENT_PROVIDER || 'openrouter' }}
+          MODEL: ${{ vars.AGENT_MODEL }}
         run: |
-          bash scripts/agent/run-sandbox.sh "$RUNNER_TEMP/ticket/ticket.json" "$RUNNER_TEMP/agent.patch"
+          bash scripts/agent/run-codex.sh "$RUNNER_TEMP/ticket/ticket.json" "$RUNNER_TEMP/agent.patch"
           echo "sha256=$(sha256sum < "$RUNNER_TEMP/agent.patch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

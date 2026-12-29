@@ -20,6 +20,8 @@ export function toRecord(env, now = new Date()) {
     stages: Object.fromEntries(STAGES.map((stage) => [stage, needs[stage].result])),
     ticketSha256: needs.ticket.outputs?.sha256 || null,
     patchSha256: needs.work.outputs?.sha256 || null,
+    use: JSON.parse(needs.work.outputs?.use || 'null'), // requests and tokens at the AI service
+    model: needs.work.outputs?.model || null,
     pullRequest: Number(needs.publish.outputs?.pr) || null,
   };
 }
