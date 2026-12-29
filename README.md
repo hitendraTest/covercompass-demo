@@ -208,6 +208,10 @@ without waiting for them. `/api/quotes` is a stand-in that stores nothing.
 In Netlify, import this repository from GitHub and keep the build settings, which come from
 `netlify.toml`. Add no secrets there, because previews build code from pull requests.
 
+The Help center page (`/help`) saves requests in Netlify Forms. Turn it on once under **Forms → Enable
+form detection**, then deploy again. Until then, and in Kubernetes, the page says that the request was
+not sent. Requests from previews are saved too. They hold contact details, so delete them regularly.
+
 ## Set it up on GitHub
 
 ### Part A: GitHub only

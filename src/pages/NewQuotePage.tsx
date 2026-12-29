@@ -42,11 +42,14 @@ export function NewQuotePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-6 py-4">
         <div className="flex items-center gap-2 font-semibold">
           <Compass className="h-5 w-5 text-teal-700" aria-hidden /> Cover Compass Go
         </div>
         <div className="flex items-center gap-4">
+          <Link to="/help" className="text-sm text-teal-700 hover:underline">
+            Help center
+          </Link>
           <Link to="/support" className="text-sm text-teal-700 hover:underline">
             Support
           </Link>
