@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isActive, stateOf, type Run, type RunState } from './runs.ts';
 
 const user = z.object({ login: z.string() }).nullable();
 
@@ -36,25 +37,10 @@ export const pullsSchema = z.array(
 export const commentsSchema = z.array(
   z.object({ body: z.string().nullish(), issue_url: z.string(), user }),
 );
-export const runsSchema = z.object({
-  workflow_runs: z.array(
-    z.object({
-      id: z.number(),
-      name: z.string().nullish(),
-      display_title: z.string(),
-      head_sha: z.string(),
-      status: z.string().nullable(),
-      conclusion: z.string().nullable(),
-      html_url: z.string().url(),
-      created_at: z.string(),
-    }),
-  ),
-});
 
 type Issue = z.infer<typeof issuesSchema>[number];
 type Pull = z.infer<typeof pullsSchema>[number];
 type Comment = z.infer<typeof commentsSchema>[number];
-type Run = z.infer<typeof runsSchema>['workflow_runs'][number];
 export type Activity = { issues: Issue[]; pulls: Pull[]; comments: Comment[]; runs: Run[] };
 
 export type Stage = 'waiting' | 'working' | 'stopped' | 'review' | 'done' | 'closed';
@@ -71,7 +57,8 @@ export type Task = {
   pull: { number: number; url: string; draft: boolean } | null;
   preview: Preview | null;
   checks: Checks | null;
-  runUrl: string | null;
+  agentRun: Run | null;
+  ciRun: Run | null;
 };
 
 /** The ticket that a pull request works on. Forks are ignored: anyone can name a branch anything. */
@@ -108,25 +95,24 @@ export function liveSiteOf(tasks: Task[]): string | null {
 const newest = (runs: Run[]): Run | undefined =>
   [...runs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 
-function checksOf(pull: Pull, runs: Run[]): Checks | null {
-  const run = newest(runs.filter((item) => item.name === 'CI' && item.head_sha === pull.head.sha));
-  if (!run) return null;
-  const status =
-    run.conclusion === 'action_required'
-      ? 'approval'
-      : run.status !== 'completed'
-        ? 'running'
-        : run.conclusion === 'success'
-          ? 'passed'
-          : 'failed';
-  return { status, url: run.html_url };
-}
+const ciRunOf = (pull: Pull, runs: Run[]): Run | undefined =>
+  newest(runs.filter((run) => run.name === 'CI' && run.head_sha === pull.head.sha));
+
+const CHECKS: Record<RunState, Checks['status']> = {
+  queued: 'running',
+  running: 'running',
+  approval: 'approval',
+  passed: 'passed',
+  failed: 'failed',
+  cancelled: 'failed',
+  skipped: 'failed',
+};
 
 const pullStage = (pull: Pull): Stage =>
   pull.merged_at ? 'done' : pull.state === 'open' ? 'review' : 'closed';
 
 function ticketStage(issue: Issue, pull: Pull | undefined, run: Run | undefined): Stage {
-  if (run && run.status !== 'completed') return 'working';
+  if (run && isActive(run)) return 'working';
   if (pull && pullStage(pull) !== 'closed') return pullStage(pull);
   if (issue.state === 'closed') return issue.state_reason === 'not_planned' ? 'closed' : 'done';
   if (run && run.conclusion !== 'success') return 'stopped';
@@ -137,11 +123,15 @@ function ticketStage(issue: Issue, pull: Pull | undefined, run: Run | undefined)
 export function toTasks({ issues, pulls, comments, runs }: Activity, repo: string): Task[] {
   const tickets = issues.filter((issue) => !issue.pull_request);
   const numbers = new Set(tickets.map((ticket) => ticket.number));
-  const pullPart = (pull: Pull | undefined) => ({
-    pull: pull ? { number: pull.number, url: pull.html_url, draft: Boolean(pull.draft) } : null,
-    preview: pull ? previewOf(pull.number, comments) : null,
-    checks: pull ? checksOf(pull, runs) : null,
-  });
+  const pullPart = (pull: Pull | undefined) => {
+    const ciRun = (pull && ciRunOf(pull, runs)) ?? null;
+    return {
+      pull: pull ? { number: pull.number, url: pull.html_url, draft: Boolean(pull.draft) } : null,
+      preview: pull ? previewOf(pull.number, comments) : null,
+      checks: ciRun && { status: CHECKS[stateOf(ciRun)], url: ciRun.html_url },
+      ciRun,
+    };
+  };
 
   const fromTickets = tickets.map((issue): Task => {
     const linked = pulls
@@ -173,7 +163,7 @@ export function toTasks({ issues, pulls, comments, runs }: Activity, repo: strin
         hasAgentLabel: issue.labels.some((label) => label.name === 'agent'),
       },
       ...pullPart(pull),
-      runUrl: run?.html_url ?? null,
+      agentRun: run ?? null,
     };
   });
 
@@ -187,15 +177,40 @@ export function toTasks({ issues, pulls, comments, runs }: Activity, repo: strin
       updatedAt: pull.updated_at,
       ticket: null,
       ...pullPart(pull),
-      runUrl: null,
+      agentRun: null,
     }));
 
   return [...fromTickets, ...fromPulls].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+const PREVIEWS = { ready: 'passed', building: 'running', failed: 'failed' } as const;
+
+/** The road of a task from request to merge, and how far it is. */
+export function journeyOf(task: Task): { label: string; state: RunState }[] {
+  const ended = task.stage === 'done' || task.stage === 'closed';
+  const open: RunState = ended ? 'skipped' : 'queued';
+  const steps: { label: string; state: RunState }[] = [
+    { label: 'Pull request', state: task.pull ? 'passed' : open },
+    { label: 'CI checks', state: task.ciRun ? stateOf(task.ciRun) : open },
+    { label: 'Preview', state: task.preview ? PREVIEWS[task.preview.status] : open },
+    {
+      label: task.stage === 'closed' ? 'Not merged' : 'Merged',
+      state: task.stage === 'done' ? 'passed' : task.stage === 'closed' ? 'cancelled' : 'queued',
+    },
+  ];
+  if (!task.ticket) return steps;
+  const agent = task.agentRun ? stateOf(task.agentRun) : task.pull ? 'skipped' : open;
+  return [{ label: 'Ticket', state: 'passed' }, { label: 'Agent', state: agent }, ...steps];
+}
+
 export const VIEWS = {
-  all: { label: 'All', stages: ['waiting', 'working', 'stopped', 'review', 'done', 'closed'] },
-  progress: { label: 'In progress', stages: ['waiting', 'working', 'stopped'] },
+  all: {
+    label: 'All tasks',
+    stages: ['waiting', 'working', 'stopped', 'review', 'done', 'closed'],
+  },
+  pending: { label: 'Pending', stages: ['waiting'] },
+  running: { label: 'Agent running', stages: ['working'] },
+  failed: { label: 'Agent failed', stages: ['stopped'] },
   review: { label: 'To review', stages: ['review'] },
   done: { label: 'Done', stages: ['done'] },
   closed: { label: 'Not merged', stages: ['closed'] },

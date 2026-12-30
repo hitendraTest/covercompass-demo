@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { liveSiteOf, matches, previewOf, ticketOf, toTasks, type Activity } from './tasks.ts';
+import {
+  journeyOf,
+  liveSiteOf,
+  matches,
+  previewOf,
+  ticketOf,
+  toTasks,
+  type Activity,
+} from './tasks.ts';
 
 const REPO = 'me/app';
 const early = '2026-12-01T08:00:00Z';
@@ -32,7 +40,11 @@ const run = (extra: Partial<Activity['runs'][number]> = {}): Activity['runs'][nu
   id: 1,
   name: 'Agent',
   display_title: 'Add a page',
+  event: 'issues',
   head_sha: 'main',
+  run_attempt: 1,
+  run_started_at: early,
+  updated_at: early,
   status: 'completed',
   conclusion: 'success',
   html_url: 'https://github.com/me/app/actions/runs/1',
@@ -122,4 +134,26 @@ test('filters by type, title and number', () => {
   assert.equal(matches(task, 'ticket', '#6'), true);
   assert.equal(matches(task, 'dependency', ''), false);
   assert.equal(matches(task, 'all', 'claims'), false);
+});
+
+test('shows how far a task is on its road to the merge', () => {
+  const states = (activity: Partial<Activity>) =>
+    journeyOf(tasks({ issues: [issue()], ...activity })[0]).map((step) => step.state);
+  const waits = ['queued', 'queued', 'queued', 'queued'];
+  assert.deepEqual(states({}), ['passed', 'queued', ...waits]);
+  assert.deepEqual(states({ runs: [run({ conclusion: 'failure' })] }), [
+    'passed',
+    'failed',
+    ...waits,
+  ]);
+  const merged = pull({ state: 'closed', merged_at: late });
+  assert.deepEqual(states({ pulls: [merged], runs: [run()], comments: [comment(READY)] }), [
+    'passed',
+    'passed',
+    'passed',
+    'skipped',
+    'passed',
+    'passed',
+  ]);
+  assert.equal(journeyOf(tasks({ pulls: [pull()] })[0]).length, 4);
 });
