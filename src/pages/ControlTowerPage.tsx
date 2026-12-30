@@ -6,6 +6,7 @@ import {
   Compass,
   ExternalLink,
   Eye,
+  Layers,
   RefreshCw,
   Search,
 } from 'lucide-react';
@@ -23,7 +24,8 @@ const TEN_MINUTES = 600_000; // GitHub allows 60 requests an hour and one refres
 const control =
   'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600';
 
-const TILES = [
+const CARDS = [
+  { view: 'all', icon: Layers, tone: 'bg-slate-100 text-slate-600' },
   { view: 'progress', icon: Activity, tone: 'bg-sky-50 text-sky-700' },
   { view: 'review', icon: Eye, tone: 'bg-amber-50 text-amber-700' },
   { view: 'done', icon: CheckCircle2, tone: 'bg-teal-50 text-teal-700' },
@@ -83,39 +85,6 @@ export function ControlTowerPage() {
             </a>
           </div>
         </div>
-        <section
-          aria-label="Tickets at a glance"
-          className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4"
-        >
-          {TILES.map((tile) => {
-            const Icon = tile.icon;
-            const active = view === tile.view;
-            return (
-              <button
-                key={tile.view}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setView(tile.view)}
-                className={cn(
-                  'rounded-xl border bg-white p-4 text-left shadow-sm transition hover:border-teal-300 hover:shadow',
-                  active ? 'border-teal-600 ring-2 ring-teal-600' : 'border-slate-200',
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-slate-600">
-                    {VIEWS[tile.view].label}
-                  </span>
-                  <span className={cn('rounded-lg p-1.5', tile.tone)}>
-                    <Icon className="h-4 w-4" aria-hidden />
-                  </span>
-                </div>
-                <p className="mt-2 text-3xl font-semibold tabular-nums">
-                  {data ? (data ?? []).filter((task) => inView(task, tile.view)).length : '–'}
-                </p>
-              </button>
-            );
-          })}
-        </section>
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-6">
             <h2 className="text-lg font-semibold">New ticket</h2>
@@ -140,26 +109,32 @@ export function ControlTowerPage() {
                 </Button>
               </div>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-              {(Object.keys(VIEWS) as View[]).map((name) => (
+            <div
+              role="group"
+              aria-label="Filter by status"
+              className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5"
+            >
+              {CARDS.map(({ view: name, icon: Icon, tone }) => (
                 <button
                   key={name}
                   type="button"
                   aria-pressed={view === name}
                   onClick={() => setView(name)}
                   className={cn(
-                    'rounded-md border px-3 py-1.5 text-sm font-medium',
-                    view === name
-                      ? 'border-teal-700 bg-teal-700 text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                    'rounded-xl border bg-white p-3 text-left shadow-sm transition hover:border-teal-300 hover:shadow',
+                    name === 'all' && 'col-span-2 sm:col-span-1',
+                    view === name ? 'border-teal-600 ring-2 ring-teal-600' : 'border-slate-200',
                   )}
                 >
-                  {VIEWS[name].label}{' '}
-                  {data && (
-                    <span className="tabular-nums">
-                      {found.filter((task) => inView(task, name)).length}
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-600">{VIEWS[name].label}</span>
+                    <span className={cn('rounded-lg p-1.5', tone)}>
+                      <Icon className="h-4 w-4" aria-hidden />
                     </span>
-                  )}
+                  </span>
+                  <span className="mt-1 block text-2xl font-semibold tabular-nums">
+                    {data ? found.filter((task) => inView(task, name)).length : '–'}
+                  </span>
                 </button>
               ))}
             </div>
