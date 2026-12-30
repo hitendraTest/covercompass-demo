@@ -92,9 +92,8 @@ export function previewOf(pull: number, comments: Comment[]): Preview | null {
   if (!body) return null;
   const title = body.split('\n')[0];
   if (/failed|cancell?ed/i.test(title)) return { status: 'failed', url: null };
-  const url = body.match(
-    new RegExp(`https://deploy-preview-${pull}--[a-z0-9-]+\\.netlify\\.app`),
-  )?.[0];
+  const found = body.match(/https:\/\/deploy-preview-(\d+)--[a-z0-9-]+\.netlify\.app/);
+  const url = found && Number(found[1]) === pull ? found[0] : null;
   return /ready!/i.test(title) && url
     ? { status: 'ready', url }
     : { status: 'building', url: null };
