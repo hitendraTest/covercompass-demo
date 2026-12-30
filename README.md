@@ -106,6 +106,25 @@ first, then running ones are cancelled, usually within a minute. Choose **resume
 again. An `agent` label added during a pause is not picked up later: remove it and add it again.
 Pull requests that agents already opened stay open.
 
+### The control tower
+
+Open `/control-tower` in the app. It reads this public repository from the browser, without a key.
+
+| Part | Shows |
+| --- | --- |
+| Agent status | Whether agents are ready, running or paused, and a link to **Pause agents** |
+| Tasks | Every ticket and pull request: pending, agent running, agent failed, to review, done or not merged |
+| Processes | The latest runs of every workflow, the active ones first |
+| Details | The stages and steps with their times, live while they run. For an agent run also the model, requests and tokens |
+
+- **New task**, **Resume** and **Pause** finish on GitHub, with your own account. The page holds no
+  key on purpose: agents write code for this site, so a key in it could be stolen.
+- **Resume a failed agent:** open the task and press **Resume on GitHub**, then **Re-run jobs → Re-run
+  failed jobs**. The page says what to do when the run is older than 7 or 30 days.
+- **The full text output** of a step is only on GitHub, for people who are signed in.
+- **GitHub allows 60 requests an hour** for each internet address. The page reads every 30 seconds
+  while something runs, and slows down when few requests are left.
+
 ### See what agents did
 
 The `agent-log` branch has one file per run in `runs/`, and one per pause or resume in `controls/`.
@@ -323,4 +342,4 @@ git revert <commit> && git push
 | 3 | Quality and security gates | Semgrep, Gitleaks and Trivy on pull requests. The same scans, lint and tests before an agent's pull request. Still to come: CodeRabbit, SonarQube, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Started |
 | 4 | Reference architecture | A stop button and a run log for agents. Still to come: Temporal workflows, OPA policy, event bus, Vault, OpenTelemetry, ClickHouse | Started |
 | 5 | The agent team | The coder. Still to come: nine more agents, each with its own instructions, tools and permissions | Started |
-| 6 | Control tower | A page with every ticket, pull request, CI result and preview, and a form for new tickets. Still to come: delivery metrics, cost and control actions | Started |
+| 6 | Control tower | A dashboard with every task and process, live stages and logs, the agent status, a form for new tasks, and links to resume or pause agents. Still to come: delivery metrics and cost | Started |

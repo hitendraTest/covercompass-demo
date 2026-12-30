@@ -14,7 +14,7 @@ export function ReleaseBadge() {
     retry: false,
   });
   return (
-    <span className="font-mono text-xs text-slate-500">
+    <span className="font-mono text-xs text-slate-400">
       release {data?.commit.slice(0, 7) ?? 'local'}
     </span>
   );

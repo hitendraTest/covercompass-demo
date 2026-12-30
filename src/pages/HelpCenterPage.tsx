@@ -1,12 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, Compass, LifeBuoy } from 'lucide-react';
+import { LifeBuoy } from 'lucide-react';
 import { useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { sendHelpRequest } from '@/api/help';
+import { AppShell } from '@/components/AppShell';
 import { Button } from '@/components/Button';
-import { ReleaseBadge } from '@/components/ReleaseBadge';
 import { helpSchema, type HelpRequest } from '@/lib/help';
 
 const field =
@@ -29,21 +29,9 @@ export function HelpCenterPage() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
-        <Link to="/" className="flex items-center gap-2 font-semibold text-slate-900">
-          <Compass className="h-5 w-5 text-teal-700" aria-hidden /> Cover Compass Go
-        </Link>
-        <ReleaseBadge />
-      </header>
-      <main className="mx-auto max-w-lg px-6 py-10">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1 text-sm font-medium text-teal-800 hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to quotes
-        </Link>
-        <div className="mt-4 flex items-center gap-2">
+    <AppShell>
+      <div className="mx-auto max-w-lg px-6 py-10">
+        <div className="flex items-center gap-2">
           <LifeBuoy className="h-6 w-6 text-teal-700" aria-hidden />
           <h1 className="text-2xl font-semibold">Help center</h1>
         </div>
@@ -51,7 +39,7 @@ export function HelpCenterPage() {
           Tell us how we can help and how to reach you. We will get back to you.
         </p>
         <form
-          className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+          className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6"
           onSubmit={handleSubmit((values) => help.mutate(values))}
           noValidate
         >
@@ -106,7 +94,7 @@ export function HelpCenterPage() {
             )}
           </div>
         </form>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
