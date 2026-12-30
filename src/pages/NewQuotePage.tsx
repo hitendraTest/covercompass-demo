@@ -46,7 +46,10 @@ export function NewQuotePage() {
         <div className="flex items-center gap-2 font-semibold">
           <Compass className="h-5 w-5 text-teal-700" aria-hidden /> Cover Compass Go
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link to="/control-tower" className="text-sm text-teal-700 hover:underline">
+            Control tower
+          </Link>
           <Link to="/help" className="text-sm text-teal-700 hover:underline">
             Help center
           </Link>

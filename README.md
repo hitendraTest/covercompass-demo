@@ -212,6 +212,21 @@ The Help center page (`/help`) saves requests in Netlify Forms. Turn it on once 
 form detection**, then deploy again. Until then, and in Kubernetes, the page says that the request was
 not sent. Requests from previews are saved too. They hold contact details, so delete them regularly.
 
+## Control tower
+
+The page `/control-tower` shows every ticket with its pull request, stage, CI result and Netlify
+preview, and every pull request without a ticket. The form fills in a new ticket on GitHub, where you
+press **Create** with your own account. With **Start the coding agent** ticked, the ticket gets the
+label `agent`. That needs write access, so a stranger cannot start an agent.
+
+- **No key.** The browser reads the public GitHub API. GitHub allows 60 requests an hour per network
+  address and one refresh takes 5. The page refreshes itself every 10 minutes. It does not work when
+  the repository is private.
+- **It reads the latest 100** tickets and pull requests together, comments, and runs of each kind.
+- **Done** means that the pull request is merged or the ticket is closed as completed. It does not
+  mean that the Kubernetes release finished.
+- Reviews and merges stay on GitHub, behind the rules for `main`.
+
 ## Set it up on GitHub
 
 ### Part A: GitHub only
@@ -308,4 +323,4 @@ git revert <commit> && git push
 | 3 | Quality and security gates | Semgrep, Gitleaks and Trivy on pull requests. The same scans, lint and tests before an agent's pull request. Still to come: CodeRabbit, SonarQube, dependency review, a preview environment per pull request with Playwright and OWASP ZAP | Started |
 | 4 | Reference architecture | A stop button and a run log for agents. Still to come: Temporal workflows, OPA policy, event bus, Vault, OpenTelemetry, ClickHouse | Started |
 | 5 | The agent team | The coder. Still to come: nine more agents, each with its own instructions, tools and permissions | Started |
-| 6 | Control tower | Dashboard for tickets in flight, gate results, delivery metrics, cost and control actions | Not built |
+| 6 | Control tower | A page with every ticket, pull request, CI result and preview, and a form for new tickets. Still to come: delivery metrics, cost and control actions | Started |
